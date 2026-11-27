@@ -6471,8 +6471,120 @@ const AGENTS = {
   messages: { nom: "Agent Messages", icon: MessageSquare, tint: 4 },
   alertes: { nom: "Agent Alertes", icon: Bell, tint: 1 },
   taches: { nom: "Tâches automatiques", icon: ClipboardList, tint: 2 },
+  social: { nom: "Agent Réseaux sociaux", icon: Megaphone, tint: 5 },
 };
 const quand = (p) => `${p.frequence === "quotidien" ? "Chaque jour" : p.frequence === "mensuel" ? `Le ${p.jour} du mois` : `Chaque ${JOURS[p.jour]?.toLowerCase()}`} à ${pad(p.heure)} h`;
+
+/* =====================================================================
+   Agent Réseaux sociaux : publicité du jour (Make.com pour Facebook et Instagram)
+   ===================================================================== */
+const srcPub = (i) => (i && i.startsWith("/uploads/") ? API_BASE + i : i);
+function CartePublication({ p, info, onMaj }) {
+  const { toast } = useApp();
+  const r = info.social.reglages;
+  const copier = () => navigator.clipboard?.writeText(p.texte).then(() => toast({ title: "Texte copié", desc: "Collez-le dans votre publication." }));
+  const marquer = async () => { await apiFetch("POST", `/api/agents/social/${p.id}/publiee`, {}).catch(() => {}); onMaj(); };
+  return (
+    <div className="publication">
+      {p.image ? <img src={srcPub(p.image)} alt="" /> : <span className="todo-icon tint-5"><Megaphone size={18} /></span>}
+      <div className="grow" style={{ minWidth: 0 }}>
+        <div className="row-between" style={{ flexWrap: "wrap" }}><span className="strong">{p.produit || "Produit retiré"}</span>
+          <span className="row" style={{ gap: 6 }}><span className="subtle">{fmtDateCourt(p.jour)}</span><Badge tone={p.statut === "publie" ? "success" : "warning"} dot>{p.statut === "publie" ? "Publiée" : "Prête à publier"}</Badge></span></div>
+        <p className="publication-texte">{p.texte}</p>
+        {p.detail && <div className="subtle">{p.detail}</div>}
+        <div className="row" style={{ flexWrap: "wrap", marginTop: 8 }}>
+          <Btn size="sm" icon={Copy} onClick={copier}>Copier le texte</Btn>
+          {p.image && <a className="btn btn-secondary btn-sm" href={srcPub(p.image)} download target="_blank" rel="noopener noreferrer"><Download size={14} /><span>Télécharger la photo</span></a>}
+          {r.facebook && <a className="btn btn-secondary btn-sm" href={r.facebook} target="_blank" rel="noopener noreferrer"><ExternalLink size={14} /><span>Ouvrir Facebook</span></a>}
+          {r.instagram && <a className="btn btn-secondary btn-sm" href={r.instagram} target="_blank" rel="noopener noreferrer"><ExternalLink size={14} /><span>Ouvrir Instagram</span></a>}
+          {p.statut !== "publie" && <Btn size="sm" variant="primary" icon={Check} onClick={marquer}>C'est publié</Btn>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function OngletSocial({ info, onMaj }) {
+  const { toast } = useApp();
+  const r = info.social.reglages;
+  const [f, setF] = useState({ facebook: r.facebook, instagram: r.instagram, heure: Number(r.heure), fb_page_id: r.fb_page_id, fb_token: "", make: "" });
+  const [busy, setBusy] = useState("");
+  const [avance, setAvance] = useState(false);
+  const envoyer = async (corps, message) => {
+    setBusy("save");
+    try { await apiFetch("PUT", "/api/agents/social", corps); if (message) toast({ title: message }); setF((s) => ({ ...s, fb_token: "", make: "" })); onMaj(); }
+    catch (e) { toast({ title: "Enregistrement impossible", desc: e.message, tone: "critical" }); }
+    finally { setBusy(""); }
+  };
+  const exempleMake = async () => {
+    setBusy("make");
+    try { await apiFetch("POST", "/api/agents/social/make-essai", {}); toast({ title: "Exemple envoyé à Make", desc: "Il apparaît dans votre scénario : reliez maintenant « texte » et les images." }); }
+    catch (e) { toast({ title: "Envoi impossible", desc: e.message, tone: "critical" }); }
+    finally { setBusy(""); }
+  };
+  const preparer = async () => {
+    setBusy("now");
+    try { await apiFetch("POST", "/api/agents/social/preparer", {}); toast({ title: "Publicité préparée" }); onMaj(); }
+    catch (e) { toast({ title: "Préparation impossible", desc: e.message, tone: "critical" }); }
+    finally { setBusy(""); }
+  };
+  return (
+    <div className="stack" style={{ padding: 16 }}>
+      <div className="reglage-ligne"><div className="grow"><b>Une publicité par jour</b><div className="subtle">Chaque jour, l'agent choisit un produit avec sa photo et rédige le texte avec le prix.</div></div>
+        <Switch on={r.actif === "1"} onChange={(v) => envoyer({ actif: v }, v ? "Publicité quotidienne activée" : "Publicité quotidienne en pause")} label="Activer la publicité quotidienne" /></div>
+      <div className="form-grid">
+        <Field label="Lien de votre page Facebook" optional><Input icon={Link2} value={f.facebook} onChange={(e) => setF({ ...f, facebook: e.target.value })} placeholder="https://facebook.com/maboutique" inputMode="url" /></Field>
+        <Field label="Lien de votre compte Instagram" optional><Input icon={Link2} value={f.instagram} onChange={(e) => setF({ ...f, instagram: e.target.value })} placeholder="https://instagram.com/maboutique" inputMode="url" /></Field>
+        <Field label="Heure de préparation (Abidjan)"><Select value={f.heure} onChange={(e) => setF({ ...f, heure: Number(e.target.value) })}>{[...Array(24)].map((_, k) => <option key={k} value={k}>{pad(k)} h 00</option>)}</Select></Field>
+        <div className="row" style={{ alignItems: "flex-end", justifyContent: "flex-end", flexWrap: "wrap" }}>
+          <Btn icon={Sparkles} loading={busy === "now"} onClick={preparer}>Préparer une publicité maintenant</Btn>
+          <Btn variant="primary" loading={busy === "save"} onClick={() => envoyer({ facebook: f.facebook, instagram: f.instagram, heure: f.heure }, "Réglages enregistrés")}>Enregistrer</Btn>
+        </div>
+      </div>
+      <div className="banner banner-info"><Info size={16} /><div>
+        {r.make_connecte ? <><b>Publication automatique active :</b> la publicité du jour part sur votre page Facebook et votre compte Instagram.</> : r.fb_connecte ? <><b>Page Facebook connectée :</b> la publicité du jour y est publiée automatiquement. Instagram se publie à la main.</> : <><b>Publication en un geste :</b> copiez le texte, téléchargez la photo et ouvrez votre page.</>} L'agent n'écrit jamais à des inconnus : Meta l'interdit et bloquerait votre compte.
+        {" "}<button type="button" className="link" onClick={() => setAvance((a) => !a)}>{avance ? "Masquer" : r.fb_connecte ? "Gérer la connexion Facebook par jeton" : "Autre méthode : jeton Facebook"}</button>
+      </div></div>
+      <div className="reglage-ligne" style={{ display: "block" }}>
+        <div className="row-between" style={{ flexWrap: "wrap" }}><b>Publication automatique sur Facebook et Instagram</b>{r.make_connecte ? <Badge tone="success" dot>Reliée à Make</Badge> : <Badge tone="warning" dot>À relier</Badge>}</div>
+        {r.make_connecte
+          ? <p className="subtle" style={{ margin: "4px 0 12px" }}>Chaque publicité du jour part toute seule sur votre page Facebook et votre compte Instagram par votre scénario Make (adresse enregistrée {r.make_fin}).</p>
+          : <ol className="subtle" style={{ margin: "6px 0 12px", paddingLeft: 18, lineHeight: 1.55 }}>
+              <li>Créez un compte gratuit sur <a href="https://www.make.com/fr/register" target="_blank" rel="noopener noreferrer">make.com</a> (1 000 actions offertes par mois, environ 2 par publicité).</li>
+              <li>Créez un scénario. Premier module : <b>Webhooks › Custom webhook</b>, touchez « Create a webhook », puis copiez l'adresse affichée et collez-la ci-dessous. Enregistrez, puis touchez <b>Envoyer un exemple à Make</b>.</li>
+              <li>Ajoutez <b>Facebook Pages › Create a Post with Photos</b> : Make vous fait autoriser votre page. Photo : « Use a photo URL » = <b>image_url</b> ; légende = <b>texte</b>.</li>
+              <li>Ajoutez <b>Instagram for Business › Create a photo post</b> : Photo URL = <b>image_jpg_url</b> ; Caption = <b>texte</b>.</li>
+              <li>Enregistrez le scénario et activez-le. C'est votre compte : vos pages ne sont jamais partagées avec la plateforme.</li>
+            </ol>}
+        <div className="form-grid">
+          <Field label="Adresse de votre scénario Make (webhook)"><Input icon={Link2} value={f.make} onChange={(e) => setF({ ...f, make: e.target.value })} inputMode="url" autoComplete="off" placeholder={r.make_connecte ? "Adresse enregistrée " + r.make_fin : "https://hook.eu1.make.com/…"} /></Field>
+          <div className="row" style={{ alignItems: "flex-end", justifyContent: "flex-end", flexWrap: "wrap" }}>
+            {r.make_connecte && <Btn loading={busy === "make"} onClick={exempleMake}>Envoyer un exemple à Make</Btn>}
+            {r.make_connecte && <Btn onClick={() => envoyer({ make_webhook: "" }, "Make retiré")}>Retirer</Btn>}
+            <Btn variant="primary" disabled={!f.make.trim()} loading={busy === "save"} onClick={() => envoyer({ make_webhook: f.make.trim() }, "Make relié : envoyez un exemple")}>Enregistrer</Btn>
+          </div>
+        </div>
+      </div>
+      {avance && (
+        <div className="reglage-ligne" style={{ display: "block" }}>
+          <b>Connexion de la page Facebook</b>
+          <p className="subtle" style={{ margin: "4px 0 12px" }}>Il faut l'identifiant de votre page et un « jeton d'accès de page » créé sur developers.facebook.com avec votre compte (droit de publier sur la page). Le jeton est gardé secret et n'est jamais réaffiché.</p>
+          <div className="form-grid">
+            <Field label="Identifiant de la page"><Input value={f.fb_page_id} onChange={(e) => setF({ ...f, fb_page_id: e.target.value.replace(/\D/g, "") })} inputMode="numeric" placeholder="Ex : 104512345678901" /></Field>
+            <Field label="Jeton d'accès de page"><Input icon={KeyRound} type="password" value={f.fb_token} onChange={(e) => setF({ ...f, fb_token: e.target.value })} autoComplete="off" placeholder={r.fb_connecte ? "Jeton enregistré" : ""} /></Field>
+          </div>
+          <div className="row" style={{ justifyContent: "flex-end", marginTop: 12 }}>
+            {r.fb_connecte && <Btn onClick={() => envoyer({ fb_deconnecter: true }, "Page Facebook déconnectée")}>Déconnecter</Btn>}
+            <Btn variant="primary" disabled={!f.fb_page_id || (!f.fb_token && !r.fb_connecte)} onClick={() => envoyer({ fb_page_id: f.fb_page_id, ...(f.fb_token ? { fb_token: f.fb_token } : {}) }, "Page Facebook connectée")}>Connecter la page</Btn>
+          </div>
+        </div>
+      )}
+      {info.social.publications.length === 0
+        ? <EmptyState icon={Megaphone} title="Aucune publicité préparée">Activez la publicité quotidienne, ou préparez-en une tout de suite.</EmptyState>
+        : info.social.publications.map((p) => <CartePublication key={p.id} p={p} info={info} onMaj={onMaj} />)}
+    </div>
+  );
+}
 
 function ProgrammeModal({ open, programme, info, onClose, onMaj }) {
   const { toast } = useApp();
@@ -6673,7 +6785,7 @@ function PageAgents() {
         })}
       </div>
 
-      <div className="card" style={{ marginBottom: 16 }}><div className="table-toolbar"><Tabs value={onglet} onChange={setOnglet} tabs={[{ key: "campagnes", label: "Campagnes programmées", count: info.programmes.length }, { key: "messages", label: "Messages des clients", count: aTraiter || null }, { key: "alertes", label: "Alertes SMS" }, { key: "taches", label: "Tâches automatiques" }, { key: "journal", label: "Journal" }]} /></div>
+      <div className="card" style={{ marginBottom: 16 }}><div className="table-toolbar"><Tabs value={onglet} onChange={setOnglet} tabs={[{ key: "campagnes", label: "Campagnes programmées", count: info.programmes.length }, { key: "messages", label: "Messages des clients", count: aTraiter || null }, { key: "alertes", label: "Alertes SMS" }, { key: "taches", label: "Tâches automatiques" }, { key: "social", label: "Réseaux sociaux", count: info.social.publications.filter((p) => p.statut !== "publie").length || null }, { key: "journal", label: "Journal" }]} /></div>
 
         {onglet === "campagnes" && (info.programmes.length === 0 ? (
           <EmptyState icon={CalendarClock} title="Aucune campagne programmée" action={<Btn variant="primary" icon={Plus} onClick={() => setProg({})}>Programmer une campagne</Btn>}>Choisissez un type de message, un jour et une heure : l'agent rédige et envoie à votre place.</EmptyState>
@@ -6725,6 +6837,7 @@ function PageAgents() {
         )}
 
         {onglet === "taches" && <OngletTaches info={info} r={r} regler={regler} onMaj={charger} />}
+        {onglet === "social" && <OngletSocial info={info} onMaj={charger} />}
 
         {onglet === "journal" && (info.journal.length === 0 ? <EmptyState icon={History} title="Aucune activité">Le travail de vos agents s'affichera ici.</EmptyState> : (
           <div className="list" style={{ padding: 8 }}>

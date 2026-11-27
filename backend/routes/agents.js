@@ -22,6 +22,7 @@ const ia = require("../lib/ia");
 const { AUDIENCES, smsConfigure, emailConfigure } = require("../lib/marketing");
 const { envoyerSms } = require("../lib/sms");
 const { lireBoutique } = require("./parametres");
+const social = require("../lib/social");
 const router = express.Router();
 
 const lireProgramme = (id) => db.prepare("SELECT * FROM agents_programmes WHERE id = ?").get(id);
@@ -53,10 +54,31 @@ router.get("/", (req, res) => {
     types: agents.TYPES, evenements: agents.EVENEMENTS, audiences: AUDIENCES,
     reglages: agents.lireReglages(),
     stocks_bas: agents.stocksBas().length,
+    social: { reglages: social.lireReglages(), publications: social.publications(), lien_boutique: social.lienBoutique() },
     programmes: db.prepare("SELECT * FROM agents_programmes ORDER BY cree_le").all(),
     messages: db.prepare("SELECT * FROM messages_entrants ORDER BY cree_le DESC LIMIT 60").all(),
     journal: db.prepare("SELECT * FROM agents_journal ORDER BY cree_le DESC LIMIT 60").all(),
   });
+});
+
+/* Agent Réseaux sociaux : publicité du jour, publiée par Make.com (Facebook + Instagram) ou à la main */
+router.put("/social", (req, res) => {
+  const r = social.ecrireReglages(req.body || {});
+  if (r.erreur) return res.status(400).json({ erreur: r.erreur });
+  res.json(r.reglages);
+});
+router.post("/social/make-essai", async (req, res) => {
+  try { res.json(await social.essaiMake()); }
+  catch (e) { res.status(400).json({ erreur: e.message }); }
+});
+router.post("/social/preparer", async (req, res) => {
+  try { res.status(201).json(await social.preparer({ journal: agents.journal })); }
+  catch (e) { res.status(400).json({ erreur: e.message }); }
+});
+router.post("/social/:id/publiee", (req, res) => {
+  const ok = db.prepare("UPDATE agents_publications SET statut = 'publie', detail = COALESCE(detail, 'Publiée à la main') WHERE id = ?").run(req.params.id).changes;
+  if (!ok) return res.status(404).json({ erreur: "Publication introuvable" });
+  res.json({ ok: true });
 });
 
 router.post("/rediger", async (req, res) => {

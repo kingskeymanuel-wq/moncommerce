@@ -176,6 +176,9 @@ function ouvrirEspace(fichier) {
     CREATE TABLE IF NOT EXISTS agents_journal (
       id TEXT PRIMARY KEY, agent TEXT NOT NULL, titre TEXT NOT NULL, detail TEXT, statut TEXT NOT NULL DEFAULT 'ok', cree_le TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS idx_agents_journal_date ON agents_journal(cree_le);
+    CREATE TABLE IF NOT EXISTS agents_publications (
+      id TEXT PRIMARY KEY, pack_id TEXT, jour TEXT NOT NULL, texte TEXT NOT NULL,
+      statut TEXT NOT NULL DEFAULT 'pret', detail TEXT, cree_le TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS messages_entrants (
       id TEXT PRIMARY KEY, de_nom TEXT, de_email TEXT, de_telephone TEXT, sujet TEXT, texte TEXT NOT NULL, source TEXT,
       reponse TEXT, statut TEXT NOT NULL DEFAULT 'nouveau', cree_le TEXT NOT NULL, repondu_le TEXT);`);
