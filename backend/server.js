@@ -109,7 +109,15 @@ app.use("/uploads", express.static(DOSSIER_UPLOADS, { maxAge: "30d", immutable: 
 // Retour de la page d'autorisation Google (répertoire par l'adresse e-mail) — public, protégé par un jeton à usage unique
 app.get("/api/public/google/retour", clientsRoutes.retourGoogle);
 
+// Propriétaire de la plateforme (MANUX digital) : formule Premium des espaces — clé PROPRIETAIRE_CLE
+app.use("/api/proprietaire", rateLimit({ windowMs: 15 * 60 * 1000, max: 120, standardHeaders: true, legacyHeaders: false }), require("./routes/proprietaire"));
+
 app.use("/api", authRequired);
+// Formule Premium : tous les agents IA (dont la prospection) ; le reste de VENDRE+ reste gratuit
+const { premiumRequis } = require("./lib/premium");
+app.use("/api/premium", adminOnly, require("./routes/premium"));
+app.get("/api/clients/prospection", premiumRequis);
+app.post(/^\/api\/clients\/[^/]+\/invite$/, premiumRequis);
 
 app.use("/api/clients", clientsRoutes);
 app.use("/api/packs", packsRoutes);
@@ -118,7 +126,7 @@ app.use("/api/commandes", commandesRoutes);
 app.use("/api/investissements", adminOnly, investissementsRoutes);
 app.use("/api/stocks", adminOnly, stocksRoutes);
 app.use("/api/campagnes", adminOnly, campagnesRoutes);
-app.use("/api/agents", adminOnly, require("./routes/agents"));
+app.use("/api/agents", adminOnly, premiumRequis, require("./routes/agents"));
 app.use("/api/dashboard", adminOnly, dashboardRoutes);
 app.use("/api/donnees", donneesRoutes);
 app.use("/api/parametres", parametresRoutes);

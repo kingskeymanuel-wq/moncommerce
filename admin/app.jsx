@@ -3225,7 +3225,7 @@ function RepertoireCarte() {
   const [email, setEmail] = useState("");
   const [accord, setAccord] = useState(false);
   const [rythme, setRythme] = useState(null);
-  const charger = useCallback(() => apiFetch("GET", "/api/clients/prospection").then(setP).catch(() => setP({ erreur: true })), []);
+  const charger = useCallback(() => apiFetch("GET", "/api/clients/prospection").then(setP).catch((e) => setP(e.statut === 403 ? { premium: true } : { erreur: true })), []);
   const chargerRep = useCallback(() => apiFetch("GET", "/api/clients/repertoire").then((r) => { setRep(r); setRythme(r.rythme); if (r.accord?.email) setEmail(r.accord.email); }).catch(() => setRep({ erreur: true })), []);
   useEffect(() => { charger(); chargerRep(); }, [charger, chargerRep]);
   // Retour de la page d'autorisation de Google
@@ -3264,6 +3264,13 @@ function RepertoireCarte() {
   const basculerJour = (j) => setRythme((r) => ({ ...r, jours: r.jours.includes(j) ? r.jours.filter((x) => x !== j) : [...r.jours, j].sort() }));
 
   if (!p || p.erreur) return null;
+  if (p.premium) return (
+    <div className="card repertoire-boutique">
+      <div className="repertoire-titre">📇 Mon répertoire <span className="muted">· Agent Prospection</span></div>
+      <div className="muted" style={{ margin: "4px 0 10px" }}>L'agent Prospection invite chaque jour vos contacts à découvrir votre boutique, sur WhatsApp. Il fait partie de la formule Premium.</div>
+      <a className="btn btn-primary btn-sm" href="#/agents"><Sparkles size={14} /><span>Voir la formule Premium</span></a>
+    </div>
+  );
   const JOURS = [[1, "Lun"], [2, "Mar"], [3, "Mer"], [4, "Jeu"], [5, "Ven"], [6, "Sam"], [7, "Dim"]];
   return (
     <div className="card repertoire-boutique">
@@ -6729,16 +6736,107 @@ function OngletTaches({ info, r, regler, onMaj }) {
   );
 }
 
+/* =====================================================================
+   Formule Premium : tous les agents IA (essai d'un mois, puis paiement Wave confirmé par la plateforme)
+   ===================================================================== */
+const AVANTAGES_PREMIUM = [
+  ["Agent Campagnes", "messages programmés à vos clients, rédigés par l'IA"],
+  ["Agent Messages", "réponses aux messages de votre boutique"],
+  ["Agent Alertes", "SMS à chaque vente, commande et livraison"],
+  ["Tâches automatiques", "bilan du soir et alerte de stock bas"],
+  ["Agent Réseaux sociaux", "une publicité par jour sur Facebook et Instagram (Make)"],
+  ["Agent Prospection", "invitations du jour à vos contacts, sur WhatsApp"],
+];
+
+function ModalPremium({ open, prem, onClose, onMaj }) {
+  const { toast } = useApp();
+  const [f, setF] = useState({ telephone: "", reference: "" });
+  const [busy, setBusy] = useState(false);
+  const [envoye, setEnvoye] = useState(false);
+  useEffect(() => { if (open) setEnvoye(false); }, [open]);
+  if (!prem) return null;
+  const declarer = async () => {
+    setBusy(true);
+    try { await apiFetch("POST", "/api/premium/declarer", f); setEnvoye(true); setF({ telephone: "", reference: "" }); onMaj(); }
+    catch (e) { toast({ title: "Déclaration impossible", desc: e.message, tone: "critical" }); }
+    finally { setBusy(false); }
+  };
+  const enAttente = (prem.paiements || []).filter((x) => x.statut === "declare");
+  return (
+    <Modal open={open} onClose={onClose} title="Formule Premium" size="md"
+      footer={envoye ? <Btn variant="primary" onClick={onClose}>Fermer</Btn> : <><Btn onClick={onClose}>Annuler</Btn><Btn variant="primary" loading={busy} disabled={!f.telephone.trim() || !f.reference.trim()} onClick={declarer}>J'ai payé : envoyer</Btn></>}>
+      {envoye ? (
+        <div className="premium-merci"><span className="todo-icon tint-3"><Check size={18} /></span>
+          <div><b>Paiement envoyé pour vérification.</b><div className="subtle">Dès que l'argent est vu sur Wave, votre mois Premium est ajouté. Vous n'avez rien d'autre à faire.</div></div></div>
+      ) : (
+        <div className="stack">
+          <div className="premium-prix"><b>{fmt(prem.prix)}</b><span>par mois · tous les agents IA</span></div>
+          <ol className="premium-etapes">
+            <li><b>Payez par Wave.</b> {prem.lien_paiement
+              ? <><a className="btn btn-primary btn-sm" href={prem.lien_paiement} target="_blank" rel="noopener noreferrer"><ExternalLink size={14} /><span>Payer {fmt(prem.prix)} avec Wave</span></a><div className="subtle">Votre application Wave s'ouvre avec le montant déjà rempli.</div></>
+              : <span className="subtle">Le paiement Wave sera bientôt disponible{prem.contact_whatsapp ? ` : écrivez au ${prem.contact_whatsapp} sur WhatsApp` : ""}.</span>}</li>
+            <li><b>Revenez ici</b> et indiquez le numéro Wave qui a payé et la référence de la transaction (dans l'historique Wave).</li>
+          </ol>
+          <div className="form-grid">
+            <Field label="Numéro Wave qui a payé"><Input value={f.telephone} onChange={(e) => setF({ ...f, telephone: e.target.value })} inputMode="tel" placeholder="07 07 07 07 07" /></Field>
+            <Field label="Référence de la transaction"><Input value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} autoComplete="off" placeholder="Ex : T_ABCD1234EFGH" /></Field>
+          </div>
+          {enAttente.length > 0 && <div className="banner banner-info"><Info size={16} /><div>{enAttente.length} paiement(s) déjà envoyé(s), en cours de vérification.</div></div>}
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+/** Bandeau d'état en haut de la page Agents (essai, actif, offert). */
+function BandeauPremium({ prem, onPayer }) {
+  if (!prem) return null;
+  const attente = (prem.paiements || []).some((x) => x.statut === "declare");
+  const texte = prem.statut === "offert" ? <><b>Premium offert</b> par la plateforme.</>
+    : prem.statut === "actif" ? <><b>Premium actif</b> jusqu'au {fmtDate(prem.fin.slice(0, 10))} ({prem.jours_restants} j).</>
+    : <><b>Essai Premium : {prem.jours_restants} jour(s) restant(s).</b> Ensuite {fmt(prem.prix)} par mois pour garder vos agents.{prem.paye_pendant_essai ? " Votre mois payé démarrera à la fin de l'essai." : ""}</>;
+  return (
+    <div className={cx("banner", prem.statut === "essai" && prem.jours_restants <= 7 && !prem.paye_pendant_essai ? "banner-warning" : "banner-info")} style={{ marginBottom: 16, alignItems: "center" }}>
+      <Sparkles size={16} /><div className="grow">{texte}{attente ? " Un paiement est en cours de vérification." : ""}</div>
+      {prem.statut !== "offert" && <Btn size="sm" variant="primary" onClick={onPayer}>{prem.statut === "actif" ? "Renouveler" : "Passer Premium"}</Btn>}
+    </div>
+  );
+}
+
+/** Page des agents quand l'essai est fini et qu'aucun mois n'est payé. */
+function OffrePremium({ prem, onPayer }) {
+  return (
+    <Card className="premium-offre">
+      <div className="premium-offre-tete"><span className="todo-icon tint-5"><Sparkles size={20} /></span>
+        <div><h2>Vos agents IA sont en pause</h2><div className="subtle">Votre mois d'essai est terminé. Votre boutique, votre caisse, vos stocks et vos commandes restent gratuits ; les agents reviennent avec la formule Premium.</div></div></div>
+      <ul className="premium-liste">{AVANTAGES_PREMIUM.map(([n, d]) => <li key={n}><Check size={15} /><span><b>{n}</b> — {d}</span></li>)}</ul>
+      <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
+        <div className="premium-prix"><b>{fmt(prem?.prix || 10000)}</b><span>par mois, payé par Wave</span></div>
+        <Btn variant="primary" icon={Sparkles} onClick={onPayer}>Passer Premium</Btn>
+      </div>
+      {(prem?.paiements || []).some((x) => x.statut === "declare") && <div className="banner banner-info" style={{ marginTop: 12 }}><Info size={16} /><div>Votre paiement est en cours de vérification : les agents reviennent dès qu'il est confirmé.</div></div>}
+    </Card>
+  );
+}
+
 function PageAgents() {
   const { toast, confirm } = useApp();
   const [info, setInfo] = useState(null);
+  const [prem, setPrem] = useState(null);
+  const [verrou, setVerrou] = useState(false); // essai fini, rien de payé : agents en pause
+  const [payer, setPayer] = useState(false);
+  const chargerPrem = useCallback(() => apiFetch("GET", "/api/premium").then(setPrem).catch(() => {}), []);
+  useEffect(() => { chargerPrem(); }, []);
   const [onglet, setOnglet] = useState("campagnes");
   const [prog, setProg] = useState(null); // null | {} (nouveau) | programme
   const [busy, setBusy] = useState("");
-  const charger = useCallback(() => apiFetch("GET", "/api/agents").then(setInfo).catch((e) => toast({ title: "Agents indisponibles", desc: e.message, tone: "critical" })), []);
+  const charger = useCallback(() => apiFetch("GET", "/api/agents").then((x) => { setVerrou(false); setInfo(x); })
+    .catch((e) => (e.statut === 403 ? setVerrou(true) : toast({ title: "Agents indisponibles", desc: e.message, tone: "critical" }))), []);
   useEffect(() => { charger(); }, []);
   // Les agents travaillent en arrière-plan : on rafraîchit régulièrement
   useEffect(() => { const t = setInterval(charger, 15000); return () => clearInterval(t); }, []);
+  const majPrem = () => { chargerPrem(); charger(); };
+  if (verrou) return <><PageHeader title="Agents IA" meta="Formule Premium" /><OffrePremium prem={prem} onPayer={() => setPayer(true)} /><ModalPremium open={payer} prem={prem} onClose={() => setPayer(false)} onMaj={majPrem} /></>;
   if (!info) return <><PageHeader title="Agents IA" /><Card><div className="pdf-attente"><span className="spinner" />Chargement…</div></Card></>;
 
   const r = info.reglages;
@@ -6772,6 +6870,8 @@ function PageAgents() {
     <>
       <PageHeader title="Agents IA" meta="Vos agents travaillent selon votre programmation"
         actions={<Btn variant="primary" icon={CalendarClock} onClick={() => setProg({})}>Programmer une campagne</Btn>} />
+      <BandeauPremium prem={prem} onPayer={() => setPayer(true)} />
+      <ModalPremium open={payer} prem={prem} onClose={() => setPayer(false)} onMaj={majPrem} />
 
       <div className="kpi-grid stagger">
         {[["campagnes", `${info.programmes.filter((p) => p.actif).length} programme(s) actif(s)`, info.programmes.some((p) => p.actif)], ["messages", aTraiter ? `${aTraiter} message(s) à traiter` : "Aucun message en attente", r.messages_actif === "1"], ["alertes", `${evts.length} événement(s) surveillé(s)`, r.alertes_actif === "1"], ["taches", `${nbTaches} tâche(s) en service`, nbTaches > 0]].map(([k, sub, actif], i) => {

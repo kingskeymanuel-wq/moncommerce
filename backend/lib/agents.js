@@ -16,6 +16,8 @@
  */
 const { nanoid } = require("nanoid");
 const db = require("../db");
+// Agents IA = formule Premium (essai compris) : hors Premium, rien ne part tout seul
+const premiumActif = () => { try { return require("./premium").actif(db.espaceCourant().id); } catch { return false; } };
 const ia = require("./ia");
 const marketing = require("./marketing");
 const { envoyerSms } = require("./sms");
@@ -143,6 +145,7 @@ function estDu(p, d = new Date()) {
 }
 /** À appeler régulièrement dans chaque espace : lance les programmes arrivés à l'heure, puis les tâches automatiques. */
 function verifierProgrammes() {
+  if (!premiumActif()) return;
   // Agent Réseaux sociaux : une publicité par jour (chargé ici pour éviter une dépendance circulaire)
   try {
     const social = require("./social");
@@ -168,6 +171,7 @@ const EVENEMENTS = {
 /** Prévient l'administrateur et le vendeur concerné. N'interrompt jamais l'opération en cours. */
 function alerter(evenement, commandeId) {
   try {
+    if (!premiumActif()) return;
     const r = lireReglages();
     if (r.alertes_actif !== "1" || !r.alertes_evenements.split(",").includes(evenement)) return;
     const cmd = db.prepare("SELECT * FROM commandes WHERE id = ?").get(commandeId);
@@ -331,7 +335,7 @@ function recevoirMessage({ nom, email, telephone, sujet, texte, source = "boutiq
   db.prepare("INSERT INTO messages_entrants (id, de_nom, de_email, de_telephone, sujet, texte, source, statut, cree_le) VALUES (?, ?, ?, ?, ?, ?, ?, 'nouveau', ?)")
     .run(id, String(nom || "").slice(0, 80), String(email || "").toLowerCase().slice(0, 120), String(telephone || "").slice(0, 30), String(sujet || "").slice(0, 150), String(texte).slice(0, 4000), source, new Date().toISOString());
   const r = lireReglages();
-  if (r.messages_actif === "1") {
+  if (r.messages_actif === "1" && premiumActif()) {
     const m = db.prepare("SELECT * FROM messages_entrants WHERE id = ?").get(id);
     redigerReponse(m).then(async ({ reponse, ia: parIa }) => {
       // Envoi automatique seulement si l'administrateur l'a choisi, que la réponse vient bien de l'IA et que le destinataire est sûr

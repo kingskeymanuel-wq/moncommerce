@@ -331,7 +331,7 @@ const demandesAcces = {
   marquerUtilisee: (id, boutiqueId, date) => plateforme.prepare("UPDATE demandes_acces SET utilise_le = ?, boutique_id = ?, valide_le = COALESCE(valide_le, ?) WHERE id = ?").run(date, boutiqueId, date, id),
 };
 
-const outils = { reglages, dansEspace, espaceCourant, listerBoutiques, boutiqueParRef, pourChaqueEspace, trouverEspace, creerBoutique, comptes, demandesAcces };
+const outils = { plateforme, reglages, dansEspace, espaceCourant, listerBoutiques, boutiqueParRef, pourChaqueEspace, trouverEspace, creerBoutique, comptes, demandesAcces };
 
 module.exports = new Proxy(outils, {
   get(cible, prop) {
