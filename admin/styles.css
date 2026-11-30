@@ -1778,3 +1778,17 @@ body { background: transparent; }
 .wave-numero { display: flex; gap: 16px; align-items: center; padding: 14px; border: 1px solid var(--border); border-radius: 14px; flex-wrap: wrap; }
 .wave-qr { display: grid; justify-items: center; gap: 4px; }
 .wave-tel { font-size: 30px; font-weight: 800; letter-spacing: .02em; color: #1dc8ff; line-height: 1.2; margin: 2px 0 4px; }
+
+/* Tutoriel */
+.topbar-tuto { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 99px; border: 1px solid color-mix(in srgb, currentColor 22%, transparent); background: color-mix(in srgb, currentColor 8%, transparent); color: inherit; font: inherit; font-weight: 600; font-size: 13.5px; cursor: pointer; position: relative; }
+.topbar-tuto:hover { border-color: var(--accent, #2563eb); }
+.topbar-tuto.nouveau::after { content: ""; position: absolute; top: -2px; right: -2px; width: 10px; height: 10px; border-radius: 50%; background: #ef4444; box-shadow: 0 0 0 0 rgba(239, 68, 68, .6); animation: tuto-pulse 1.6s infinite; }
+@keyframes tuto-pulse { 70% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); } 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); } }
+.tuto { display: grid; gap: 8px; }
+.tuto-chap { border: 1px solid var(--border); border-radius: 12px; padding: 0 14px; }
+.tuto-chap[open] { padding-bottom: 12px; }
+.tuto-chap summary { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; padding: 12px 0; cursor: pointer; list-style: none; }
+.tuto-chap summary::-webkit-details-marker { display: none; }
+.tuto-chap summary::before { content: "›"; font-weight: 700; transition: transform .15s; display: inline-block; }
+.tuto-chap[open] summary::before { transform: rotate(90deg); }
+.tuto-chap ol { margin: 0 0 12px; padding-left: 20px; display: grid; gap: 6px; line-height: 1.5; }

@@ -13,6 +13,7 @@ import {
   Boxes, Megaphone, Percent, Send, History, ClipboardList, PackagePlus, PackageMinus, CalendarClock, FileText, Gift,
   UserCheck, Link2, KeyRound, ExternalLink, Bot,
   Bluetooth,
+  GraduationCap,
 } from "lucide-react";
 import * as imprimante from "../partage/imprimante.js";
 import { lignesTicket, telechargerTicketPdf, urlTicketPdf, pdfIntegrable, telInternational, genererQr, cheminQr, lienTicket, fichierTicketPdf, partagePdfPossible, base64TicketPdf } from "../partage/ticket.js";
@@ -1238,11 +1239,47 @@ function useNotifications(data) {
   }, [data]);
 }
 
+/* =====================================================================
+   Tutoriel : un chapitre par onglet, ouvert depuis le bouton « Tutoriel » de la barre du haut
+   ===================================================================== */
+const TUTO = {"accueil": ["Accueil", "Le résumé de votre activité au premier coup d'œil.", ["Choisissez la période en haut (7, 30 ou 90 jours) : chiffre d'affaires, commandes et bénéfice se mettent à jour.", "La carte « Adresse publique de votre boutique » donne le lien à partager : Copier, WhatsApp ou Voir.", "Touchez un chiffre pour ouvrir le détail ; la cloche en haut liste ce qui demande votre attention.", "Le bouton + en bas ouvre une nouvelle vente à tout moment."]], "commandes": ["Commandes", "Toutes les ventes et commandes, en boutique et en ligne.", ["Le bouton + crée une vente : choisissez les produits, le client, le mode de paiement, puis validez.", "Une commande en ligne arrive « en attente » : ouvrez-la pour la confirmer, la préparer ou l'annuler.", "Chaque vente validée produit un ticket : imprimez-le, envoyez-le par WhatsApp/SMS ou téléchargez le PDF.", "Filtrez par statut (en attente, payée, livrée) et cherchez par numéro ou par client."]], "livraisons": ["Livraisons", "Les colis à livrer et leur suivi.", ["Confiez un colis à un livreur et choisissez la date prévue.", "La « Feuille de route » regroupe les colis d'un livreur : copiez-la ou envoyez-la sur WhatsApp.", "Marquez chaque colis livré (ou une tentative ratée) : l'argent à encaisser est suivi."]], "produits": ["Produits", "Votre catalogue, affiché sur la boutique en ligne.", ["Ajouter un produit : nom, prix, photo, catégorie et stock de départ.", "Prix promotionnel : indiquez le prix réduit et la date de fin, la remise s'affiche toute seule.", "Désactivez un produit pour le cacher sans le supprimer."]], "stocks": ["Stocks", "Les quantités disponibles et les alertes de stock bas.", ["Entrée de stock : saisissez les quantités reçues ; chaque mouvement est tracé.", "Réglez un seuil par produit : sous ce seuil, le produit est signalé (et un SMS part si l'agent Alertes est actif).", "Faites un inventaire pour corriger les écarts."]], "clients": ["Clients", "Votre fichier clients et le répertoire de prospection.", ["Chaque client garde ses achats, son téléphone et sa catégorie (VIP, Standard…).", "Mon répertoire : importez les contacts du téléphone (ceux de WhatsApp), un fichier .vcf/.csv ou vos contacts Google.", "Rythme de prospection : choisissez les jours, les heures et le nombre d'invitations par jour ; l'agent Prospection prépare les invitations, vous les envoyez d'une touche sur WhatsApp."]], "diagnostics": ["Diagnostics", "Les diagnostics capillaires remplis par vos clientes.", ["Ouvrez un diagnostic pour voir les réponses et la routine conseillée.", "Notez le suivi (appelée, commande faite…) pour ne perdre aucune cliente."]], "formations": ["Formations", "Les inscriptions à vos formations.", ["Consultez les inscrites, leurs coordonnées et le paiement.", "Contactez-les sur WhatsApp en un geste."]], "depenses": ["Dépenses", "Transport, emballage, loyer… tout ce qui sort.", ["Ajoutez une dépense : libellé, montant, catégorie, payée en espèces ou autrement.", "Les dépenses entrent dans le calcul du bénéfice (onglet Finances)."]], "ventes": ["Ventes", "Le détail des articles vendus.", ["Filtrez par période, produit ou vendeur.", "Repérez vos meilleures ventes et les paiements à vérifier."]], "tickets": ["Tickets de caisse", "La preuve de chaque vente, obligatoire.", ["Un ticket « non remis » doit être imprimé, envoyé ou téléchargé avant la vente suivante.", "Imprimante : bouton « Imprimante » sur un ticket (ou Paramètres) pour connecter une imprimante Bluetooth ou USB ; ensuite « Imprimer » l'envoie directement.", "Le client peut retrouver son ticket par le lien ou le QR code."]], "vendeurs": ["Vendeurs", "Les comptes de votre équipe.", ["Créez un compte vendeur : il vend et encaisse, sans toucher aux prix ni aux produits.", "Chaque vendeur voit ses ventes et ses clients ; vous voyez tout.", "Désactivez un compte quand la personne part."]], "marketing": ["Marketing", "Messages et promotions à vos clients.", ["Rédigez un message (ou laissez l'IA le proposer) et choisissez à qui l'envoyer.", "Seuls les clients qui ont accepté de recevoir vos messages sont contactés."]], "agents": ["Agents IA et automatisations", "Vos assistants qui travaillent tout seuls ; ils font partie de la formule Premium (1 mois d'essai, puis 10 000 F CFA par mois).", ["Campagnes programmées : « Programmer une campagne », choisissez le type de message, le public, le canal (SMS, e-mail) et la fréquence (chaque jour, chaque semaine, chaque mois) ; l'IA rédige et envoie à l'heure prévue.", "Messages des clients : l'agent prépare une réponse à chaque message reçu ; vous validez, ou passez en réponse automatique.", "Alertes SMS : cochez les événements (vente, commande en ligne, paiement, livraison) et les numéros à prévenir.", "Tâches automatiques : bilan du soir (ventes, marge, paiements à encaisser) et alerte de stock bas.", "Réseaux sociaux : activez « Une publicité par jour » et l'heure ; chaque jour l'agent choisit un produit avec sa photo et rédige le texte.", "Publication automatique sur Facebook et Instagram : créez un compte gratuit sur make.com, un scénario « Webhooks › Custom webhook », collez son adresse dans l'onglet Réseaux sociaux, touchez « Envoyer un exemple à Make », puis ajoutez « Facebook Pages › Create a Post with Photos » (photo = image_url, légende = texte) et « Instagram for Business › Create a photo post » (photo = image_jpg_url) ; activez le scénario.", "Journal : tout ce que les agents ont fait, avec les éventuelles erreurs."]], "finances": ["Finances", "Chiffre d'affaires, dépenses et bénéfice.", ["Choisissez le mois : recettes, dépenses, marge et bénéfice se calculent seuls.", "Le rapport mensuel se télécharge en PDF (Imprimer › Enregistrer au format PDF)."]], "caisse": ["Caisse", "Le fond de caisse et les espèces.", ["Ouvrez la caisse le matin avec le fond de caisse, clôturez-la le soir en comptant les espèces.", "Les écarts entre le compté et l'attendu sont signalés."]], "mobile-money": ["Mobile Money", "Rapprochement des paiements Wave, Orange, MTN et Moov.", ["Importez le relevé de votre compte Mobile Money : chaque paiement est rapproché de sa vente.", "Les paiements sans vente (ou l'inverse) sont signalés à vérifier."]], "parametres": ["Paramètres", "Votre boutique, vos paiements et votre imprimante.", ["Boutique : nom, adresse, téléphone (imprimés sur les tickets).", "Moyens de paiement : numéros et liens Wave, Orange, MTN, Moov proposés aux clients.", "Imprimante de tickets : connectez une imprimante Bluetooth ou USB.", "Mot de passe et sécurité de votre compte."]]};
+const TUTO_DEMARRER = ["Ajoutez vos produits (onglet Produits) avec une photo et un prix.", "Réglez vos moyens de paiement et votre imprimante (Paramètres).", "Partagez l'adresse de votre boutique (Accueil) et faites votre première vente avec le bouton +.", "Branchez vos automatisations (Agents IA) : publicité quotidienne, alertes, bilan du soir."];
+function ModalTutoriel({ open, onClose }) {
+  const { go, estAdmin } = useApp();
+  const [ouvert, setOuvert] = useState("demarrer");
+  const cles = [...NAV.filter((n) => estAdmin || !n.admin).map((n) => n.key), ...(estAdmin ? ["parametres"] : [])].filter((k) => TUTO[k]);
+  const aller = (k) => { onClose(); go(k); };
+  return (
+    <Modal open={open} onClose={onClose} title="Tutoriel" size="lg">
+      <div className="tuto">
+        <p className="subtle" style={{ marginTop: 0 }}>Tout ce que vous pouvez faire, onglet par onglet. Touchez un chapitre pour le lire, puis « Ouvrir cet onglet » pour essayer.</p>
+        <details className="tuto-chap" open={ouvert === "demarrer"} onToggle={(e) => e.currentTarget.open && setOuvert("demarrer")}>
+          <summary><GraduationCap size={16} /><b>Bien démarrer</b><span className="subtle">en 4 étapes</span></summary>
+          <ol>{TUTO_DEMARRER.map((x, i) => <li key={i}>{x}</li>)}</ol>
+        </details>
+        {cles.map((k) => {
+          const [titre, intro, etapes] = TUTO[k];
+          return (
+            <details key={k} className="tuto-chap" open={ouvert === k} onToggle={(e) => e.currentTarget.open && setOuvert(k)}>
+              <summary><b>{titre}</b><span className="subtle">{intro}</span></summary>
+              <ol>{etapes.map((x, i) => <li key={i}>{x}</li>)}</ol>
+              <Btn size="sm" variant="primary" icon={ArrowUpRight} onClick={() => aller(k)}>Ouvrir cet onglet</Btn>
+            </details>
+          );
+        })}
+      </div>
+    </Modal>
+  );
+}
+
 function Topbar({ onMenu }) {
   const { data, settings, openCmdk, go, logout, cycleTheme, effectiveTheme, auth, estAdmin } = useApp();
   const notifs = useNotifications(data).filter((n) => estAdmin || !["produits", "clients"].includes(n.go[0]));
   const [nOpen, setNOpen] = useState(false);
   const [uOpen, setUOpen] = useState(false);
+  const [tuto, setTuto] = useState(false);
+  const [tutoVu, setTutoVu] = useState(() => { try { return localStorage.getItem("tutoriel-vu") === "1"; } catch { return true; } });
+  const ouvrirTuto = () => { setTuto(true); setTutoVu(true); try { localStorage.setItem("tutoriel-vu", "1"); } catch { /* stockage indisponible */ } };
   const closeN = useCallback(() => setNOpen(false), []);
   const closeU = useCallback(() => setUOpen(false), []);
   const ThemeIcon = settings.theme === "systeme" ? Monitor : effectiveTheme === "dark" ? Moon : Sun;
@@ -1254,6 +1291,8 @@ function Topbar({ onMenu }) {
       <button className="topbar-search" onClick={openCmdk}><Search size={16} /><span>Rechercher</span><kbd>{isMac ? "⌘ K" : "Ctrl K"}</kbd></button>
       <div className="topbar-right">
         <button className="topbar-icon only-mobile" onClick={openCmdk} aria-label="Rechercher"><Search size={19} /></button>
+        <button className={cx("topbar-tuto", !tutoVu && "nouveau")} onClick={ouvrirTuto} aria-label="Tutoriel" title="Tutoriel de l'application"><GraduationCap size={17} /><span className="hide-sm">Tutoriel</span></button>
+        <ModalTutoriel open={tuto} onClose={() => setTuto(false)} />
         <button className="topbar-icon hide-sm" onClick={cycleTheme} aria-label="Changer de thème" title="Changer de thème"><ThemeIcon size={18} /></button>
         <Popover open={nOpen} onClose={closeN}
           trigger={<button className="topbar-icon" onClick={() => setNOpen((o) => !o)} aria-label="Notifications"><Bell size={18} />{notifs.length > 0 && <span className="notif-dot">{notifs.length}</span>}</button>}>
