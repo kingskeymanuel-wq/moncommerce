@@ -11,7 +11,7 @@
  */
 const crypto = require("crypto");
 
-const API = "https://api.wave.com/v1";
+const API = String(process.env.WAVE_API_URL || "https://api.wave.com/v1").replace(/\/$/, ""); // WAVE_API_URL : tests seulement
 const cle = () => String(process.env.WAVE_API_KEY || "").trim();
 const secret = () => String(process.env.WAVE_WEBHOOK_SECRET || "").trim();
 const configure = () => Boolean(cle() && secret());
