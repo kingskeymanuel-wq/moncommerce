@@ -16,7 +16,12 @@ const CLE = "vp-imprimante";
 const SERVICES = [
   "000018f0-0000-1000-8000-00805f9b34fb", "0000ff00-0000-1000-8000-00805f9b34fb", "0000ffe0-0000-1000-8000-00805f9b34fb",
   "0000fee7-0000-1000-8000-00805f9b34fb", "0000ae30-0000-1000-8000-00805f9b34fb", "0000ae00-0000-1000-8000-00805f9b34fb",
-  "e7810a71-73ae-499d-8c15-faa9aef0c3f2", "49535343-fe7d-4ae5-8fa9-9fafd205e455", "000018f0-0000-1000-8000-00805f9b34fb",
+  "e7810a71-73ae-499d-8c15-faa9aef0c3f2", "49535343-fe7d-4ae5-8fa9-9fafd205e455",
+  // Autres modèles courants (Xprinter, Goojprt, MUNBYN, PeriPage, Phomemo, imprimantes « BlueTooth Printer »…)
+  "0000fff0-0000-1000-8000-00805f9b34fb", "0000ffe5-0000-1000-8000-00805f9b34fb", "0000ff12-0000-1000-8000-00805f9b34fb",
+  "0000af30-0000-1000-8000-00805f9b34fb", "0000ae3a-0000-1000-8000-00805f9b34fb", "0000ff80-0000-1000-8000-00805f9b34fb",
+  "0000fef0-0000-1000-8000-00805f9b34fb", "0000ff10-0000-1000-8000-00805f9b34fb", "0000ff02-0000-1000-8000-00805f9b34fb",
+  "6e400001-b5a3-f393-e0a9-e50e24dcca9e", "0000feea-0000-1000-8000-00805f9b34fb", "0000ffb0-0000-1000-8000-00805f9b34fb",
 ];
 
 const lire = () => { try { return JSON.parse(localStorage.getItem(CLE) || "null") || {}; } catch { return {}; } };
@@ -38,7 +43,7 @@ async function caracteristique(serveur) {
   for (const s of services) {
     for (const c of await s.getCharacteristics()) if (c.properties.writeWithoutResponse || c.properties.write) return c;
   }
-  throw new Error("Cette imprimante ne propose pas d'impression par Bluetooth basse consommation");
+  throw new Error("Imprimante trouvée, mais son canal d'impression n'est pas reconnu (" + (services.map((s) => s.uuid.slice(4, 8)).join(", ") || "aucun service") + ")");
 }
 
 /** Choix d'une imprimante Bluetooth (fenêtre du navigateur). */

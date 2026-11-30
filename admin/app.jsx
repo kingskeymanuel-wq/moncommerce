@@ -1767,11 +1767,12 @@ function ModalImprimante({ open, onClose }) {
   const { toast, data } = useApp();
   const [e, setE] = useState(imprimante.etat());
   const [busy, setBusy] = useState("");
-  useEffect(() => { if (open) setE(imprimante.etat()); }, [open]);
+  const [erreur, setErreur] = useState("");
+  useEffect(() => { if (open) { setE(imprimante.etat()); setErreur(""); } }, [open]);
   const action = async (cle, fn, ok) => {
-    setBusy(cle);
+    setBusy(cle); setErreur("");
     try { const r = await fn(); if (r) setE(r); else setE(imprimante.etat()); if (ok) toast({ title: ok }); }
-    catch (x) { if (x?.name !== "NotFoundError") toast({ title: "Imprimante", desc: x.message, tone: "critical" }); }
+    catch (x) { if (x?.name !== "NotFoundError") setErreur(x.message || String(x)); }
     finally { setBusy(""); }
   };
   return (
@@ -1785,6 +1786,7 @@ function ModalImprimante({ open, onClose }) {
           <Btn icon={Bluetooth} variant={e.bluetooth ? "primary" : undefined} disabled={!e.bluetooth} loading={busy === "ble"} onClick={() => action("ble", imprimante.connecterBluetooth, "Imprimante Bluetooth connectée")}>Connecter une imprimante Bluetooth</Btn>
           <Btn icon={Printer} disabled={!e.serie} loading={busy === "serie"} onClick={() => action("serie", imprimante.connecterSerie, "Imprimante connectée")}>Imprimante USB (ordinateur)</Btn>
         </div>
+        {erreur && <div className="banner banner-critical" role="alert"><Info size={16} /><div><b>Connexion impossible :</b> {erreur}</div></div>}
         <Field label="Largeur du papier"><Select value={e.largeur} onChange={(x) => { imprimante.reglerLargeur(Number(x.target.value)); setE(imprimante.etat()); }}><option value={58}>58 mm (petite imprimante mobile)</option><option value={80}>80 mm (imprimante de caisse)</option></Select></Field>
         <ol className="subtle imprimante-aide">
           <li>Allumez l'imprimante et activez le Bluetooth du téléphone (et la localisation sur Android).</li>
