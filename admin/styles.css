@@ -1772,3 +1772,9 @@ body { background: transparent; }
 .imprimante-etat { display: flex; gap: 12px; align-items: center; padding: 12px; border: 1px solid var(--border); border-radius: 12px; }
 .imprimante-aide { margin: 0; padding-left: 18px; display: grid; gap: 6px; line-height: 1.5; }
 @media print { .ticket-actions .btn { display: none; } }
+
+/* Paiement Wave : numéro mis en avant et QR code */
+.wave-auto { display: grid; gap: 6px; padding: 12px; border-radius: 12px; background: rgba(29, 200, 255, .08); border: 1px solid rgba(29, 200, 255, .35); }
+.wave-numero { display: flex; gap: 16px; align-items: center; padding: 14px; border: 1px solid var(--border); border-radius: 14px; flex-wrap: wrap; }
+.wave-qr { display: grid; justify-items: center; gap: 4px; }
+.wave-tel { font-size: 30px; font-weight: 800; letter-spacing: .02em; color: #1dc8ff; line-height: 1.2; margin: 2px 0 4px; }

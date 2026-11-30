@@ -117,3 +117,40 @@ test("payé pendant l'essai : le mois démarre à la fin de l'essai", () => {
   assert.equal(e.paye_pendant_essai, true);
   assert.ok(Math.abs(new Date(e.echeance).getTime() - (essaiFin + 30 * JOUR)) < 5000);
 });
+
+test("Wave automatique : session ouverte, signature vérifiée, mois ajouté une seule fois", async () => {
+  const crypto = require("crypto");
+  process.env.WAVE_API_KEY = "wave_sn_prod_essai"; process.env.WAVE_WEBHOOK_SECRET = "secret-webhook-essai";
+  const wave = require("../lib/wave");
+  const vrai = global.fetch;
+  let corps = null;
+  global.fetch = async (url, o) => {
+    if (String(url).startsWith("https://api.wave.com/")) { corps = JSON.parse(o.body); return { ok: true, json: async () => ({ id: "cos-1", wave_launch_url: "https://pay.wave.com/c/cos-1" }) }; }
+    return vrai(url, o);
+  };
+  try {
+    const b3 = db.creerBoutique("Boutique Wave");
+    const r = await premium.ouvrirWave(b3.id, { auteur: "Admin", succes: "https://x/ok", echec: "https://x/ko" });
+    assert.equal(r.url, "https://pay.wave.com/c/cos-1");
+    assert.equal(corps.amount, "10000");
+    assert.equal(corps.currency, "XOF");
+    const id = corps.client_reference.slice(3);
+    // Signature : HMAC-SHA256 de t + corps brut
+    const brut = JSON.stringify({ type: "checkout.session.completed", data: { client_reference: corps.client_reference, payment_status: "succeeded", amount: "10000" } });
+    const t = Math.floor(Date.now() / 1000);
+    const sig = crypto.createHmac("sha256", "secret-webhook-essai").update(t + brut).digest("hex");
+    assert.equal(wave.signatureValide(brut, `t=${t},v1=${sig}`), true);
+    assert.equal(wave.signatureValide(brut + " ", `t=${t},v1=${sig}`), false, "corps modifié");
+    assert.equal(wave.signatureValide(brut, `t=${t - 1000},v1=${sig}`), false, "trop ancien");
+    const avant = premium.etat(b3.id).echeance;
+    premium.conclureWave(id, { reussi: true, montant: "10000" });
+    const apres = premium.etat(b3.id);
+    assert.ok(apres.echeance && apres.echeance !== avant, "mois ajouté");
+    premium.conclureWave(id, { reussi: true, montant: "10000" }); // rejeu : rien de plus
+    assert.equal(premium.etat(b3.id).echeance, apres.echeance);
+    // Montant insuffisant : refusé
+    await premium.ouvrirWave(b3.id, { auteur: "Admin", succes: "x", echec: "x" });
+    const p2 = premium.conclureWave(corps.client_reference.slice(3), { reussi: true, montant: "100" });
+    assert.equal(p2.statut, "refuse");
+  } finally { global.fetch = vrai; delete process.env.WAVE_API_KEY; delete process.env.WAVE_WEBHOOK_SECRET; }
+});

@@ -28,13 +28,17 @@ base().exec(`
   CREATE INDEX IF NOT EXISTS idx_paiements_premium ON paiements_premium(statut, cree_le);
 `);
 
-const DEFAUTS = { prix: "10000", essai_jours: "30", duree_jours: "30", lien_wave: "", contact_whatsapp: "" };
+// Paiement Wave automatique (API Wave Business) : session ouverte puis confirmée par le webhook de Wave
+for (const col of ["session_id TEXT", "canal TEXT"]) { try { base().exec("ALTER TABLE paiements_premium ADD COLUMN " + col); } catch { /* déjà là */ } }
+
+const DEFAUTS = { prix: "10000", essai_jours: "30", duree_jours: "30", lien_wave: "", contact_whatsapp: "", numero_wave: "" };
 function reglages() {
   const r = {};
   for (const k of Object.keys(DEFAUTS)) r[k] = db.reglages.lire("premium_" + k) ?? DEFAUTS[k];
   r.prix = Math.max(0, Math.round(Number(r.prix) || 0));
   r.essai_jours = Math.max(0, Math.round(Number(r.essai_jours) || 0));
   r.duree_jours = Math.min(366, Math.max(1, Math.round(Number(r.duree_jours) || 30)));
+  r.numero_wave = r.numero_wave || String(process.env.WAVE_NUMERO || "").replace(/\D/g, "");
   return r;
 }
 function ecrireReglages(v = {}) {
@@ -48,6 +52,7 @@ function ecrireReglages(v = {}) {
     if (!(n >= 100 && n <= 1000000)) return { erreur: "Prix invalide" };
     db.reglages.ecrire("premium_prix", String(n));
   }
+  if (v.numero_wave !== undefined) db.reglages.ecrire("premium_numero_wave", String(v.numero_wave || "").replace(/\D/g, "").slice(0, 15));
   if (v.contact_whatsapp !== undefined) db.reglages.ecrire("premium_contact_whatsapp", String(v.contact_whatsapp || "").replace(/[^0-9+ ]/g, "").slice(0, 25));
   return { reglages: reglages() };
 }
@@ -124,6 +129,33 @@ function traiter(id, valide, note = "") {
   return { paiement: lirePaiement(p.id) };
 }
 
+/** Paiement Wave automatique : paiement « en cours » + session Wave. Renvoie l'adresse qui ouvre Wave. */
+async function ouvrirWave(boutiqueId, { auteur, succes, echec }) {
+  const wave = require("./wave");
+  const id = nanoid(), prix = reglages().prix;
+  base().prepare("INSERT INTO paiements_premium (id, boutique_id, montant, mois, reference, statut, auteur, canal, cree_le) VALUES (?, ?, ?, 1, ?, 'en_cours', ?, 'wave_api', ?)")
+    .run(id, boutiqueId, prix, "WAVE-" + id, String(auteur || "").slice(0, 80), new Date().toISOString());
+  try {
+    const s = await wave.creerSession({ montant: prix, reference: "VP-" + id, succes, echec });
+    base().prepare("UPDATE paiements_premium SET session_id = ? WHERE id = ?").run(s.id, id);
+    return { url: s.url };
+  } catch (e) {
+    base().prepare("UPDATE paiements_premium SET statut = 'refuse', note = ? WHERE id = ?").run("Session Wave non ouverte", id);
+    throw e;
+  }
+}
+
+/** Webhook de Wave : paiement réussi → mois Premium ajouté tout de suite (une seule fois). */
+function conclureWave(id, { reussi, montant, transaction }) {
+  const p = lirePaiement(id);
+  if (!p || p.statut !== "en_cours") return p || null;
+  const ok = reussi && Number(montant) >= p.montant;
+  base().prepare("UPDATE paiements_premium SET statut = ?, reference = COALESCE(?, reference), note = ?, traite_le = ? WHERE id = ?")
+    .run(ok ? "valide" : "refuse", transaction || null, ok ? "Confirmé automatiquement par Wave" : "Paiement Wave non abouti", new Date().toISOString(), id);
+  if (ok) prolonger(p.boutique_id, p.mois || 1);
+  return lirePaiement(id);
+}
+
 /** Vue du propriétaire : espaces, échéances, paiements à vérifier. */
 function vueProprietaire() {
   const boutiques = db.listerBoutiques();
@@ -161,4 +193,4 @@ function premiumRequis(req, res, next) {
   res.status(403).json({ erreur: "Cette fonction fait partie de la formule Premium.", formule_requise: "premium", premium: e });
 }
 
-module.exports = { reglages, ecrireReglages, lienPaiement, etat, actif, prolonger, declarer, traiter, paiementsDe, lirePaiement, vueProprietaire, premiumRequis };
+module.exports = { ouvrirWave, conclureWave, reglages, ecrireReglages, lienPaiement, etat, actif, prolonger, declarer, traiter, paiementsDe, lirePaiement, vueProprietaire, premiumRequis };

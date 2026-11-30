@@ -6818,6 +6818,11 @@ function ModalPremium({ open, prem, onClose, onMaj }) {
   const [f, setF] = useState({ telephone: "", reference: "" });
   const [busy, setBusy] = useState(false);
   const [envoye, setEnvoye] = useState(false);
+  const payerWave = async () => {
+    setBusy("wave");
+    try { const r = await apiFetch("POST", "/api/premium/wave", {}); window.location.href = r.url; }
+    catch (e) { toast({ title: "Wave indisponible", desc: e.message, tone: "critical" }); setBusy(false); }
+  };
   useEffect(() => { if (open) setEnvoye(false); }, [open]);
   if (!prem) return null;
   const declarer = async () => {
@@ -6829,19 +6834,29 @@ function ModalPremium({ open, prem, onClose, onMaj }) {
   const enAttente = (prem.paiements || []).filter((x) => x.statut === "declare");
   return (
     <Modal open={open} onClose={onClose} title="Formule Premium" size="md"
-      footer={envoye ? <Btn variant="primary" onClick={onClose}>Fermer</Btn> : <><Btn onClick={onClose}>Annuler</Btn><Btn variant="primary" loading={busy} disabled={!f.telephone.trim() || !f.reference.trim()} onClick={declarer}>J'ai payé : envoyer</Btn></>}>
+      footer={envoye ? <Btn variant="primary" onClick={onClose}>Fermer</Btn> : <><Btn onClick={onClose}>Annuler</Btn><Btn variant="primary" loading={busy === true} disabled={!f.telephone.trim() || !f.reference.trim()} onClick={declarer}>J'ai payé : envoyer</Btn></>}>
       {envoye ? (
         <div className="premium-merci"><span className="todo-icon tint-3"><Check size={18} /></span>
           <div><b>Paiement envoyé pour vérification.</b><div className="subtle">Dès que l'argent est vu sur Wave, votre mois Premium est ajouté. Vous n'avez rien d'autre à faire.</div></div></div>
       ) : (
         <div className="stack">
           <div className="premium-prix"><b>{fmt(prem.prix)}</b><span>par mois · tous les agents IA</span></div>
-          <ol className="premium-etapes">
-            <li><b>Payez par Wave.</b> {prem.lien_paiement
-              ? <><a className="btn btn-primary btn-sm" href={prem.lien_paiement} target="_blank" rel="noopener noreferrer"><ExternalLink size={14} /><span>Payer {fmt(prem.prix)} avec Wave</span></a><div className="subtle">Votre application Wave s'ouvre avec le montant déjà rempli.</div></>
-              : <span className="subtle">Le paiement Wave sera bientôt disponible{prem.contact_whatsapp ? ` : écrivez au ${prem.contact_whatsapp} sur WhatsApp` : ""}.</span>}</li>
-            <li><b>Revenez ici</b> et indiquez le numéro Wave qui a payé et la référence de la transaction (dans l'historique Wave).</li>
-          </ol>
+          {prem.wave_auto && (
+            <div className="wave-auto">
+              <Btn variant="primary" loading={busy === "wave"} onClick={payerWave}>Payer {fmt(prem.prix)} avec Wave</Btn>
+              <div className="subtle">Sur téléphone, votre application Wave s'ouvre ; sur ordinateur, scannez le QR code affiché par Wave. Dès que vous confirmez dans Wave, le Premium s'active tout seul.</div>
+            </div>
+          )}
+          <div className="wave-numero">
+            {prem.lien_paiement && <div className="wave-qr"><QrCode texte={prem.lien_paiement} taille={150} libelle="QR code de paiement Wave" /><small>Scannez avec le téléphone</small></div>}
+            <div className="grow">
+              <div className="subtle">{prem.wave_auto ? "Ou envoyez" : "Envoyez"} <b>{fmt(prem.prix)}</b> par Wave au</div>
+              {prem.numero_wave ? <div className="wave-tel">{prem.numero_wave.replace(/(\d{2})(?=\d)/g, "$1 ")}</div> : <div className="subtle">numéro bientôt affiché{prem.contact_whatsapp ? ` (WhatsApp : ${prem.contact_whatsapp})` : ""}</div>}
+              <div className="subtle">Le QR code ouvre Wave avec le montant déjà rempli.</div>
+              {prem.lien_paiement && <a className="btn btn-secondary btn-sm" href={prem.lien_paiement} target="_blank" rel="noopener noreferrer" style={{ marginTop: 8 }}><ExternalLink size={14} /><span>Ouvrir Wave</span></a>}
+            </div>
+          </div>
+          <div className="subtle"><b>Puis revenez ici</b> : indiquez le numéro Wave qui a payé et la référence de la transaction (dans l'historique Wave).</div>
           <div className="form-grid">
             <Field label="Numéro Wave qui a payé"><Input value={f.telephone} onChange={(e) => setF({ ...f, telephone: e.target.value })} inputMode="tel" placeholder="07 07 07 07 07" /></Field>
             <Field label="Référence de la transaction"><Input value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} autoComplete="off" placeholder="Ex : T_ABCD1234EFGH" /></Field>

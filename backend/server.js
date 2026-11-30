@@ -65,6 +65,18 @@ app.use(cors({ origin: ORIGINES }));
 // Taille des envois : grande seulement là où il le faut (photos des produits, imports, relevés Mobile Money)
 app.use(["/api/packs", "/api/donnees"], express.json({ limit: "15mb" }));
 app.use("/api/rapprochement", express.json({ limit: "5mb" }));
+// Webhook de Wave Business (paiement Premium confirmé) : corps brut pour vérifier la signature
+app.post("/api/public/wave/webhook", express.raw({ type: "*/*", limit: "100kb" }), (req, res) => {
+  const wave = require("./lib/wave");
+  const brut = Buffer.isBuffer(req.body) ? req.body.toString("utf8") : "";
+  if (!wave.signatureValide(brut, req.get("wave-signature"))) return res.status(401).json({ erreur: "Signature invalide" });
+  try {
+    const ev = JSON.parse(brut), d = ev.data || {};
+    if (ev.type === "checkout.session.completed" && String(d.client_reference || "").startsWith("VP-"))
+      require("./lib/premium").conclureWave(String(d.client_reference).slice(3), { reussi: d.payment_status === "succeeded", montant: d.amount, transaction: d.transaction_id });
+  } catch (e) { console.error("Webhook Wave :", e.message); }
+  res.json({ ok: true });
+});
 app.use(express.json({ limit: "200kb" }));
 
 // Limites anti-abus
