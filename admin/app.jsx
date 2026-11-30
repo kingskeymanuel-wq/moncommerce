@@ -12,7 +12,9 @@ import {
   CreditCard, Smartphone, Banknote, TrendingUp, Inbox, UserPlus, User, MessageSquare, Store, Wallet,
   Boxes, Megaphone, Percent, Send, History, ClipboardList, PackagePlus, PackageMinus, CalendarClock, FileText, Gift,
   UserCheck, Link2, KeyRound, ExternalLink, Bot,
+  Bluetooth,
 } from "lucide-react";
+import * as imprimante from "../partage/imprimante.js";
 import { lignesTicket, telechargerTicketPdf, urlTicketPdf, pdfIntegrable, telInternational, genererQr, cheminQr, lienTicket, fichierTicketPdf, partagePdfPossible, base64TicketPdf } from "../partage/ticket.js";
 
 /* =====================================================================
@@ -1721,11 +1723,57 @@ const ACTIONS_TICKET = {
 };
 const REMISE_TICKET = new Set(["imprime", "pdf", "whatsapp", "sms", "email", "consulte_client", "historique"]);
 
+/* Imprimante de tickets : Bluetooth (Chrome sur Android ou ordinateur), USB / Bluetooth appairé (ordinateur), sinon impression du système */
+function ModalImprimante({ open, onClose }) {
+  const { toast, data } = useApp();
+  const [e, setE] = useState(imprimante.etat());
+  const [busy, setBusy] = useState("");
+  useEffect(() => { if (open) setE(imprimante.etat()); }, [open]);
+  const action = async (cle, fn, ok) => {
+    setBusy(cle);
+    try { const r = await fn(); if (r) setE(r); else setE(imprimante.etat()); if (ok) toast({ title: ok }); }
+    catch (x) { if (x?.name !== "NotFoundError") toast({ title: "Imprimante", desc: x.message, tone: "critical" }); }
+    finally { setBusy(""); }
+  };
+  return (
+    <Modal open={open} onClose={onClose} title="Imprimante de tickets" size="md"
+      footer={<><Btn onClick={onClose}>Fermer</Btn>{e.type && <Btn variant="primary" icon={Printer} loading={busy === "essai"} onClick={() => action("essai", () => imprimante.imprimerEssai(data.boutique?.nom), "Ticket d'essai envoyé")}>Imprimer un essai</Btn>}</>}>
+      <div className="stack">
+        <div className="imprimante-etat"><span className={cx("todo-icon", e.type ? "tint-3" : "tint-1")}><Printer size={18} /></span>
+          <div className="grow"><b>{e.type ? e.nom : "Aucune imprimante choisie"}</b><div className="subtle">{e.type ? (e.type === "ble" ? "Bluetooth" : "USB ou Bluetooth de l'ordinateur") + ` · papier ${e.largeur} mm` : "Les tickets s'impriment par la fenêtre d'impression du téléphone ou de l'ordinateur."}</div></div>
+          {e.type && <Btn size="sm" onClick={() => { imprimante.oublier(); setE(imprimante.etat()); }}>Oublier</Btn>}</div>
+        <div className="form-grid">
+          <Btn icon={Bluetooth} variant={e.bluetooth ? "primary" : undefined} disabled={!e.bluetooth} loading={busy === "ble"} onClick={() => action("ble", imprimante.connecterBluetooth, "Imprimante Bluetooth connectée")}>Connecter une imprimante Bluetooth</Btn>
+          <Btn icon={Printer} disabled={!e.serie} loading={busy === "serie"} onClick={() => action("serie", imprimante.connecterSerie, "Imprimante connectée")}>Imprimante USB (ordinateur)</Btn>
+        </div>
+        <Field label="Largeur du papier"><Select value={e.largeur} onChange={(x) => { imprimante.reglerLargeur(Number(x.target.value)); setE(imprimante.etat()); }}><option value={58}>58 mm (petite imprimante mobile)</option><option value={80}>80 mm (imprimante de caisse)</option></Select></Field>
+        <ol className="subtle imprimante-aide">
+          <li>Allumez l'imprimante et activez le Bluetooth du téléphone (et la localisation sur Android).</li>
+          <li>Touchez <b>Connecter une imprimante Bluetooth</b>, choisissez-la dans la liste, puis <b>Imprimer un essai</b>.</li>
+          <li>Ensuite, le bouton <b>Imprimer</b> de chaque ticket l'envoie directement à l'imprimante.</li>
+        </ol>
+        {!e.bluetooth && <div className="banner banner-info"><Info size={16} /><div>Ce navigateur ne gère pas le Bluetooth (iPhone, Firefox…). Utilisez <b>Chrome</b> sur Android ou sur ordinateur, ou imprimez par la fenêtre d'impression (AirPrint sur iPhone).</div></div>}
+        <div className="subtle">Imprimante Bluetooth ancienne qui n'apparaît pas ? Sur Android, installez l'application gratuite <b>RawBT</b>, appairez-y l'imprimante, puis utilisez le bouton Imprimer habituel.</div>
+      </div>
+    </Modal>
+  );
+}
+
 function ActionsTicket({ t, cmd, compact }) {
   const { toast, mode, sync, update } = useApp();
   const [pdf, setPdf] = useState(false);
   const [envoi, setEnvoi] = useState(false);
   const [mail, setMail] = useState(false);
+  const [reglageImp, setReglageImp] = useState(false);
+  const [impression, setImpression] = useState(false);
+  /* Imprimante choisie : le ticket part directement ; sinon (ou en cas d'échec) fenêtre d'impression du système */
+  const imprimer = async () => {
+    if (!imprimante.choisie()) { window.print(); marquer("imprime"); return; }
+    setImpression(true);
+    try { await imprimante.imprimerTicket(t); marquer("imprime"); toast({ title: "Ticket envoyé à l'imprimante" }); }
+    catch (x) { toast({ title: "Impression directe impossible", desc: x.message + " — fenêtre d'impression ouverte à la place.", tone: "critical" }); window.print(); marquer("imprime"); }
+    finally { setImpression(false); }
+  };
   /* Journalise l'action ; « serveur » = le serveur ne l'a pas déjà enregistrée lui-même */
   const marquer = (action, serveur = true) => {
     if (!cmd) return;
@@ -1747,7 +1795,9 @@ function ActionsTicket({ t, cmd, compact }) {
     <div className={cx("ticket-actions", compact && "compact")}>
       {/* Copie du ticket réservée à l'impression (format 80 mm) */}
       {createPortal(<div className="print-zone"><TicketCaisse t={t} /></div>, document.body)}
-      <Btn icon={Printer} onClick={() => { window.print(); marquer("imprime"); }}>Imprimer</Btn>
+      <Btn icon={Printer} loading={impression} onClick={imprimer}>Imprimer</Btn>
+      <Btn icon={Bluetooth} onClick={() => setReglageImp(true)} title="Choisir l'imprimante">Imprimante</Btn>
+      <ModalImprimante open={reglageImp} onClose={() => setReglageImp(false)} />
       <Btn icon={Download} loading={pdf} onClick={telecharger}>PDF</Btn>
       <Btn icon={Send} onClick={() => setEnvoi(true)}>Envoyer</Btn>
       {cmd && <Btn icon={Mail} onClick={() => setMail(true)}>E-mail</Btn>}
@@ -6108,6 +6158,20 @@ function RemiseAZeroModal({ open, onClose, choix = [] }) {
   );
 }
 
+function CarteImprimante() {
+  const [ouvert, setOuvert] = useState(false);
+  const e = imprimante.etat();
+  return (
+    <Card title="Imprimante de tickets" sub="Bluetooth ou USB : les tickets s'impriment directement, sans passer par la fenêtre d'impression." style={{ marginBottom: 16 }}>
+      <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+        <span className="row" style={{ gap: 8 }}><Printer size={18} />{e.type ? <><b>{e.nom}</b><Badge tone="success" dot>Choisie</Badge></> : <span className="subtle">Aucune imprimante choisie sur cet appareil</span>}</span>
+        <Btn variant="primary" icon={Bluetooth} onClick={() => setOuvert(true)}>{e.type ? "Gérer l'imprimante" : "Connecter une imprimante"}</Btn>
+      </div>
+      <ModalImprimante open={ouvert} onClose={() => setOuvert(false)} />
+    </Card>
+  );
+}
+
 function PageParametres() {
   const { settings, setSettings, data, update, sync, remplacerTout, toast, confirm, logout, auth, mode, go } = useApp();
   const enLigne = mode === "api";
@@ -6180,6 +6244,7 @@ function PageParametres() {
           </Card>
         );
       })()}
+      <CarteImprimante />
       <div className="stack">
         <Card title="Boutique" sub="Ces informations sont imprimées sur les tickets de caisse.">
           <div className="form-grid">
