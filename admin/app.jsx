@@ -6854,21 +6854,62 @@ const AVANTAGES_PREMIUM = [
   ["Agent Prospection", "invitations du jour à vos contacts, sur WhatsApp"],
 ];
 
+
+/** Paiement Wave en deux options, avec le même lien : 1) scanner le QR code, 2) entrer le montant puis « Payer » (redirection vers Wave). */
+const lienAvecMontant = (lien, montant) => { try { const u = new URL(lien); u.searchParams.set("amount", String(montant)); return u.toString(); } catch { return lien; } };
+function WaveDeuxOptions({ lien, prix, parMois = true, auto = false, payerAuto, onMois }) {
+  const { toast } = useApp();
+  const [montant, setMontant] = useState(String(prix));
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setMontant(String(prix)); }, [prix]);
+  const n = Math.round(Number(montant) || 0);
+  const mois = parMois ? Math.min(12, Math.floor(n / prix)) : (n >= prix ? 1 : 0);
+  const total = parMois ? Math.max(1, mois) * prix : prix;
+  useEffect(() => { if (onMois && mois >= 1) onMois(mois); }, [mois]); // eslint-disable-line react-hooks/exhaustive-deps
+  const info = parMois
+    ? (mois < 1 ? `Montant minimum : ${fmt(prix)} (1 mois).` : `Couvre ${mois} mois${total !== n ? ` : ${fmt(total)} seront demandés` : ""}.`)
+    : (n < prix ? `Le montant du pack est ${fmt(prix)}.` : total !== n ? `Le pack coûte ${fmt(prix)} : c'est ce montant qui sera demandé.` : "Montant du pack.");
+  const payer = async () => {
+    if (mois < 1) { toast({ title: "Montant trop faible", desc: info, tone: "critical" }); return; }
+    setBusy(true);
+    if (auto && payerAuto) {
+      try { const url = await payerAuto(parMois ? mois : 1); if (url) { window.location.href = url; return; } }
+      catch (e) { if (!lien) { toast({ title: "Wave indisponible", desc: e.message, tone: "critical" }); setBusy(false); return; } }
+    }
+    window.location.href = lienAvecMontant(lien, total);
+  };
+  if (!lien && !auto) return null;
+  return (
+    <div className="wave-options">
+      {lien && (
+        <div className="wave-option">
+          <div className="wave-option-titre"><span>Option 1</span>Scanner le QR code</div>
+          <div className="wave-option-qr"><QrCode texte={lienAvecMontant(lien, total)} taille={170} libelle="QR code de paiement Wave" /></div>
+          <small className="subtle">Ouvrez l'application Wave, touchez « Scanner » et visez ce code : le montant de <b>{fmt(total)}</b> est déjà rempli.</small>
+        </div>
+      )}
+      <div className="wave-option">
+        <div className="wave-option-titre"><span>Option {lien ? 2 : 1}</span>Entrer le montant</div>
+        <Field label="Montant à payer (F CFA)"><Input type="number" inputMode="numeric" min={prix} step={prix} value={montant} onChange={(e) => setMontant(e.target.value)} /></Field>
+        <small className="subtle">{info}</small>
+        <button type="button" className="btn btn-wave-payer" disabled={busy} onClick={payer}>{busy ? "Ouverture de Wave…" : "Payer"}</button>
+        <small className="subtle">Vous êtes redirigé vers votre propre espace de paiement Wave pour confirmer.</small>
+      </div>
+    </div>
+  );
+}
+
 function ModalPremium({ open, prem, onClose, onMaj }) {
   const { toast } = useApp();
   const [f, setF] = useState({ telephone: "", reference: "" });
   const [busy, setBusy] = useState(false);
   const [envoye, setEnvoye] = useState(false);
-  const payerWave = async () => {
-    setBusy("wave");
-    try { const r = await apiFetch("POST", "/api/premium/wave", {}); window.location.href = r.url; }
-    catch (e) { toast({ title: "Wave indisponible", desc: e.message, tone: "critical" }); setBusy(false); }
-  };
+  const [mois, setMois] = useState(1);
   useEffect(() => { if (open) setEnvoye(false); }, [open]);
   if (!prem) return null;
   const declarer = async () => {
     setBusy(true);
-    try { await apiFetch("POST", "/api/premium/declarer", f); setEnvoye(true); setF({ telephone: "", reference: "" }); onMaj(); }
+    try { await apiFetch("POST", "/api/premium/declarer", { ...f, mois }); setEnvoye(true); setF({ telephone: "", reference: "" }); onMaj(); }
     catch (e) { toast({ title: "Déclaration impossible", desc: e.message, tone: "critical" }); }
     finally { setBusy(false); }
   };
@@ -6882,22 +6923,15 @@ function ModalPremium({ open, prem, onClose, onMaj }) {
       ) : (
         <div className="stack">
           <div className="premium-prix"><b>{fmt(prem.prix)}</b><span>par mois · tous les agents IA</span></div>
-          {prem.wave_auto && (
-            <div className="wave-auto">
-              <Btn variant="primary" loading={busy === "wave"} onClick={payerWave}>Payer {fmt(prem.prix)} avec Wave</Btn>
-              <div className="subtle">Sur téléphone, votre application Wave s'ouvre ; sur ordinateur, scannez le QR code affiché par Wave. Dès que vous confirmez dans Wave, le Premium s'active tout seul.</div>
-            </div>
-          )}
+          <WaveDeuxOptions lien={prem.lien_paiement} prix={prem.prix} auto={prem.wave_auto} onMois={setMois}
+            payerAuto={async (m) => (await apiFetch("POST", "/api/premium/wave", { mois: m })).url} />
           <div className="wave-numero">
-            {prem.lien_paiement && <div className="wave-qr"><QrCode texte={prem.lien_paiement} taille={150} libelle="QR code de paiement Wave" /><small>Scannez avec le téléphone</small></div>}
             <div className="grow">
-              <div className="subtle">{prem.wave_auto ? "Ou envoyez" : "Envoyez"} <b>{fmt(prem.prix)}</b> par Wave au</div>
+              <div className="subtle">{prem.lien_paiement || prem.wave_auto ? "Ou envoyez" : "Envoyez"} <b>{fmt(prem.prix * mois)}</b> par Wave au</div>
               {prem.numero_wave ? <div className="wave-tel">{prem.numero_wave.replace(/(\d{2})(?=\d)/g, "$1 ")}</div> : <div className="subtle">numéro bientôt affiché{prem.contact_whatsapp ? ` (WhatsApp : ${prem.contact_whatsapp})` : ""}</div>}
-              <div className="subtle">Le QR code ouvre Wave avec le montant déjà rempli.</div>
-              {prem.lien_paiement && <a className="btn btn-secondary btn-sm" href={prem.lien_paiement} target="_blank" rel="noopener noreferrer" style={{ marginTop: 8 }}><ExternalLink size={14} /><span>Ouvrir Wave</span></a>}
             </div>
           </div>
-          <div className="subtle"><b>Puis revenez ici</b> : indiquez le numéro Wave qui a payé et la référence de la transaction (dans l'historique Wave).</div>
+          <div className="subtle"><b>Sans paiement automatique, revenez ici</b> : indiquez le numéro Wave qui a payé et la référence de la transaction (dans l'historique Wave).</div>
           <div className="form-grid">
             <Field label="Numéro Wave qui a payé"><Input value={f.telephone} onChange={(e) => setF({ ...f, telephone: e.target.value })} inputMode="tel" placeholder="07 07 07 07 07" /></Field>
             <Field label="Référence de la transaction"><Input value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} autoComplete="off" placeholder="Ex : T_ABCD1234EFGH" /></Field>

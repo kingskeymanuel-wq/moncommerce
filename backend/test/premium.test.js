@@ -65,6 +65,7 @@ test("le propriétaire règle son lien Wave : le lien de paiement porte le monta
 test("déclaration : contrôlée, rien n'est activé avant la confirmation", async () => {
   assert.equal((await appel("POST", "/premium/declarer", { telephone: "07", reference: "ABCDEF12" })).status, 400);
   assert.equal((await appel("POST", "/premium/declarer", { telephone: "0707070707", reference: "x" })).status, 400);
+  assert.equal((await appel("POST", "/premium/declarer", { telephone: "0707070707", reference: "T_MOIS13XYZ", mois: 13 })).status, 400); // 1 à 12 mois
   const r = await appel("POST", "/premium/declarer", { telephone: "0707070707", reference: "t_abc123xyz" });
   assert.equal(r.status, 201);
   assert.equal(r.data.paiement.reference, "T_ABC123XYZ");

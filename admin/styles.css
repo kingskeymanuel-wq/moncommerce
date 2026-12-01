@@ -1792,3 +1792,12 @@ body { background: transparent; }
 .tuto-chap summary::before { content: "›"; font-weight: 700; transition: transform .15s; display: inline-block; }
 .tuto-chap[open] summary::before { transform: rotate(90deg); }
 .tuto-chap ol { margin: 0 0 12px; padding-left: 20px; display: grid; gap: 6px; line-height: 1.5; }
+
+/* Paiement Wave en deux options : QR code ou montant puis « Payer » */
+.wave-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+.wave-option { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 14px; border: 1px solid rgba(29, 200, 255, .4); background: rgba(29, 200, 255, .06); }
+.wave-option-titre { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.wave-option-titre span { flex: none; white-space: nowrap; padding: 2px 10px; border-radius: 99px; background: #1DC8FF; color: #062A3A; font-size: 12px; font-weight: 800; }
+.wave-option-qr { display: grid; place-items: center; padding: 8px; border-radius: 12px; background: #fff; align-self: center; }
+.btn-wave-payer { width: 100%; justify-content: center; padding: 12px 16px; border: 0; border-radius: 12px; background: #1DC8FF; color: #062A3A; font-weight: 800; font-size: 16px; cursor: pointer; }
+.btn-wave-payer:disabled { opacity: .6; cursor: wait; }

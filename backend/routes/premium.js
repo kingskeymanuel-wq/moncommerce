@@ -24,12 +24,12 @@ router.get("/", (req, res) => {
 router.post("/wave", async (req, res) => {
   if (!wave.configure()) return res.status(400).json({ erreur: "Le paiement Wave automatique n'est pas encore disponible : payez au numéro Wave puis déclarez la référence." });
   const site = String(process.env.PUBLIC_URL || "").replace(/\/$/, "") || `${req.protocol}://${req.get("host")}`;
-  try { res.json(await premium.ouvrirWave(db.espaceCourant().id, { auteur: req.user?.nom || req.user?.id, succes: site + "/admin/#/agents", echec: site + "/admin/#/agents" })); }
+  try { res.json(await premium.ouvrirWave(db.espaceCourant().id, { auteur: req.user?.nom || req.user?.id, mois: req.body?.mois, succes: site + "/admin/#/agents", echec: site + "/admin/#/agents" })); }
   catch (e) { res.status(502).json({ erreur: e.message }); }
 });
 
 router.post("/declarer", (req, res) => {
-  const r = premium.declarer(db.espaceCourant().id, { telephone: req.body?.telephone, reference: req.body?.reference, auteur: req.user?.nom || req.user?.id });
+  const r = premium.declarer(db.espaceCourant().id, { telephone: req.body?.telephone, reference: req.body?.reference, mois: req.body?.mois, auteur: req.user?.nom || req.user?.id });
   if (r.erreur) return res.status(400).json(r);
   res.status(201).json(r);
 });

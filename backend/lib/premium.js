@@ -104,7 +104,12 @@ const lirePaiement = (id) => base().prepare("SELECT * FROM paiements_premium WHE
 const paiementsDe = (boutiqueId) => base().prepare("SELECT * FROM paiements_premium WHERE boutique_id = ? ORDER BY cree_le DESC LIMIT 24").all(boutiqueId);
 
 /** L'administrateur déclare son paiement Wave. Rien n'est activé avant la confirmation du propriétaire. */
-function declarer(boutiqueId, { telephone, reference, auteur }) {
+/** Nombre de mois payés d'un coup (1 à 12). */
+const moisValide = (m) => { const n = Math.round(Number(m) || 1); return n >= 1 && n <= 12 ? n : null; };
+
+function declarer(boutiqueId, { telephone, reference, auteur, mois = 1 }) {
+  const nbMois = moisValide(mois);
+  if (!nbMois) return { erreur: "Choisissez de 1 à 12 mois" };
   const tel = String(telephone || "").replace(/[^0-9+]/g, "");
   const ref = String(reference || "").trim().replace(/\s+/g, "").toUpperCase();
   if (tel.replace(/\D/g, "").length < 8) return { erreur: "Indiquez le numéro Wave qui a payé" };
@@ -113,8 +118,8 @@ function declarer(boutiqueId, { telephone, reference, auteur }) {
   if (base().prepare("SELECT COUNT(*) AS n FROM paiements_premium WHERE boutique_id = ? AND statut = 'declare'").get(boutiqueId).n >= 2)
     return { erreur: "Deux paiements attendent déjà d'être vérifiés : patientez un peu, ils seront confirmés très vite" };
   const id = nanoid();
-  base().prepare("INSERT INTO paiements_premium (id, boutique_id, montant, mois, telephone, reference, statut, auteur, cree_le) VALUES (?, ?, ?, 1, ?, ?, 'declare', ?, ?)")
-    .run(id, boutiqueId, reglages().prix, tel.slice(0, 20), ref, String(auteur || "").slice(0, 80), new Date().toISOString());
+  base().prepare("INSERT INTO paiements_premium (id, boutique_id, montant, mois, telephone, reference, statut, auteur, cree_le) VALUES (?, ?, ?, ?, ?, ?, 'declare', ?, ?)")
+    .run(id, boutiqueId, reglages().prix * nbMois, nbMois, tel.slice(0, 20), ref, String(auteur || "").slice(0, 80), new Date().toISOString());
   return { paiement: lirePaiement(id) };
 }
 
@@ -130,11 +135,13 @@ function traiter(id, valide, note = "") {
 }
 
 /** Paiement Wave automatique : paiement « en cours » + session Wave. Renvoie l'adresse qui ouvre Wave. */
-async function ouvrirWave(boutiqueId, { auteur, succes, echec }) {
+async function ouvrirWave(boutiqueId, { auteur, succes, echec, mois = 1 }) {
   const wave = require("./wave");
-  const id = nanoid(), prix = reglages().prix;
-  base().prepare("INSERT INTO paiements_premium (id, boutique_id, montant, mois, reference, statut, auteur, canal, cree_le) VALUES (?, ?, ?, 1, ?, 'en_cours', ?, 'wave_api', ?)")
-    .run(id, boutiqueId, prix, "WAVE-" + id, String(auteur || "").slice(0, 80), new Date().toISOString());
+  const nbMois = moisValide(mois);
+  if (!nbMois) throw new Error("Choisissez de 1 à 12 mois");
+  const id = nanoid(), prix = reglages().prix * nbMois;
+  base().prepare("INSERT INTO paiements_premium (id, boutique_id, montant, mois, reference, statut, auteur, canal, cree_le) VALUES (?, ?, ?, ?, ?, 'en_cours', ?, 'wave_api', ?)")
+    .run(id, boutiqueId, prix, nbMois, "WAVE-" + id, String(auteur || "").slice(0, 80), new Date().toISOString());
   try {
     const s = await wave.creerSession({ montant: prix, reference: "VP-" + id, succes, echec });
     base().prepare("UPDATE paiements_premium SET session_id = ? WHERE id = ?").run(s.id, id);
