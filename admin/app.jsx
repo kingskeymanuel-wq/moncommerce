@@ -6857,6 +6857,14 @@ const AVANTAGES_PREMIUM = [
 
 /** Paiement Wave en deux options, avec le même lien : 1) scanner le QR code, 2) entrer le montant puis « Payer » (redirection vers Wave). */
 const lienAvecMontant = (lien, montant) => { try { const u = new URL(lien); u.searchParams.set("amount", String(montant)); return u.toString(); } catch { return lien; } };
+/** Téléphone ou tablette : pas de QR code, le bouton ouvre directement l'application Wave. */
+const surTelephone = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+/** Sur Android, lien qui ouvre l'application Wave elle-même (sinon la page Wave dans le navigateur). Sur iPhone, le lien Wave ouvre l'application tout seul. */
+const ouvrirDansWave = (lien) => {
+  if (!/Android/i.test(navigator.userAgent)) return lien;
+  try { const u = new URL(lien); return `intent://${u.host}${u.pathname}${u.search}#Intent;scheme=https;package=com.wave.personal;S.browser_fallback_url=${encodeURIComponent(lien)};end`; }
+  catch { return lien; }
+};
 function WaveDeuxOptions({ lien, prix, parMois = true, auto = false, payerAuto, onMois }) {
   const { toast } = useApp();
   const [montant, setMontant] = useState(String(prix));
@@ -6873,15 +6881,16 @@ function WaveDeuxOptions({ lien, prix, parMois = true, auto = false, payerAuto, 
     if (mois < 1) { toast({ title: "Montant trop faible", desc: info, tone: "critical" }); return; }
     setBusy(true);
     if (auto && payerAuto) {
-      try { const url = await payerAuto(parMois ? mois : 1); if (url) { window.location.href = url; return; } }
+      try { const url = await payerAuto(parMois ? mois : 1); if (url) { window.location.href = ouvrirDansWave(url); return; } }
       catch (e) { if (!lien) { toast({ title: "Wave indisponible", desc: e.message, tone: "critical" }); setBusy(false); return; } }
     }
-    window.location.href = lienAvecMontant(lien, total);
+    window.location.href = ouvrirDansWave(lienAvecMontant(lien, total));
   };
+  const tel = surTelephone();
   if (!lien && !auto) return null;
   return (
     <div className="wave-options">
-      {lien && (
+      {lien && !tel && (
         <div className="wave-option">
           <div className="wave-option-titre"><span>Option 1</span>Scanner le QR code</div>
           <div className="wave-option-qr"><QrCode texte={lienAvecMontant(lien, total)} taille={170} libelle="QR code de paiement Wave" /></div>
@@ -6889,11 +6898,11 @@ function WaveDeuxOptions({ lien, prix, parMois = true, auto = false, payerAuto, 
         </div>
       )}
       <div className="wave-option">
-        <div className="wave-option-titre"><span>Option {lien ? 2 : 1}</span>Entrer le montant</div>
+        <div className="wave-option-titre">{!tel && <span>Option {lien ? 2 : 1}</span>}{tel ? "Payer avec votre application Wave" : "Entrer le montant"}</div>
         <Field label="Montant à payer (F CFA)"><Input type="number" inputMode="numeric" min={prix} step={prix} value={montant} onChange={(e) => setMontant(e.target.value)} /></Field>
         <small className="subtle">{info}</small>
-        <button type="button" className="btn btn-wave-payer" disabled={busy} onClick={payer}>{busy ? "Ouverture de Wave…" : "Payer"}</button>
-        <small className="subtle">Vous êtes redirigé vers votre propre espace de paiement Wave pour confirmer.</small>
+        <button type="button" className="btn btn-wave-payer" disabled={busy} onClick={payer}>{busy ? "Ouverture de Wave…" : "Payer avec Wave"}</button>
+        <small className="subtle">Votre application Wave s'ouvre avec le montant déjà rempli : confirmez avec votre code secret Wave et le paiement est fait.</small>
       </div>
     </div>
   );
