@@ -1,5 +1,6 @@
 /**
- * Imprimante de tickets (thermique 58 ou 80 mm, langage ESC/POS), sans pilote.
+ * Imprimante de tickets (thermique 58 ou 80 mm, langage ESC/POS) ou d'étiquettes (100 × 150 mm, langage TSPL :
+ * MUNBYN, Xprinter XP-420B, imprimantes d'étiquettes colis), sans pilote.
  *
  *  - Bluetooth (Chrome sur Android, ordinateur Windows / Mac / Linux) : imprimantes Bluetooth « BLE »,
  *    la plupart des imprimantes mobiles récentes. Le navigateur affiche la liste, on choisit l'imprimante.
@@ -33,9 +34,12 @@ export const bluetoothPossible = () => typeof navigator !== "undefined" && "blue
 export const seriePossible = () => typeof navigator !== "undefined" && "serial" in navigator;
 export function etat() {
   const r = lire();
-  return { type: r.type || null, nom: r.nom || null, largeur: r.largeur === 80 ? 80 : 58, connectee: Boolean(lien), bluetooth: bluetoothPossible(), serie: seriePossible() };
+  const largeur = [58, 80, 100].includes(r.largeur) ? r.largeur : 58;
+  return { type: r.type || null, nom: r.nom || null, largeur, etiquette: largeur === 100, connectee: Boolean(lien), bluetooth: bluetoothPossible(), serie: seriePossible() };
 }
-export function reglerLargeur(mm) { ecrire({ ...lire(), largeur: mm === 80 ? 80 : 58 }); }
+/** 58 / 80 : rouleau de tickets (ESC/POS) ; 100 : étiquette 100 × 150 mm (TSPL). */
+export function reglerLargeur(mm) { ecrire({ ...lire(), largeur: [58, 80, 100].includes(mm) ? mm : 58 }); }
+export const formatEtiquette = () => etat().etiquette;
 export function oublier() { lien = null; ecrire({ largeur: lire().largeur }); }
 
 async function caracteristique(serveur) {
@@ -60,7 +64,8 @@ export async function connecterBluetooth() {
 /** Imprimante USB, ou Bluetooth appairée à l'ordinateur (port série). */
 export async function connecterSerie() {
   if (!seriePossible()) throw new Error("Connexion USB indisponible dans ce navigateur : utilisez Chrome ou Edge sur ordinateur");
-  const port = await navigator.serial.requestPort();
+  // Imprimantes Bluetooth « classiques » déjà appairées à l'ordinateur (port série Bluetooth) : Chrome ne les montre que si on le demande
+  const port = await navigator.serial.requestPort({ allowedBluetoothServiceClassIds: ["00001101-0000-1000-8000-00805f9b34fb"] });
   await port.open({ baudRate: 9600 });
   lien = { type: "serie", port };
   ecrire({ ...lire(), type: "serie", nom: "Imprimante USB / Bluetooth" });
@@ -129,17 +134,54 @@ export function ticketEscPos(t, largeur) {
   return new Uint8Array(o);
 }
 
-/** Imprime le ticket sur l'imprimante choisie. */
-export async function imprimerTicket(t) { await envoyer(ticketEscPos(t, etat().largeur)); }
+/* ---------- TSPL (imprimantes d'étiquettes 100 × 150 mm, 203 points par pouce = 8 points par mm) ---------- */
+export function ticketTspl(t) {
+  const L = 800, H = 1200, MARGE = 28, CAR = 16, HAUT = 34;            // police « 3 » : 16 × 24 points
+  const col = Math.floor((L - 2 * MARGE) / CAR);                         // 46 caractères par ligne
+  const pages = []; let cmd = [], y = MARGE;
+  const propre = (s) => sansAccents(s).replace(/["\\]/g, "'");
+  const nouvellePage = () => { if (cmd.length) pages.push(cmd); cmd = []; y = MARGE; };
+  const texte = (s, { centre = false, mul = 1, gras = false } = {}) => {
+    const h = HAUT * mul + (mul > 1 ? 8 : 0);
+    if (y + h > H - MARGE) nouvellePage();
+    const x = centre ? Math.max(MARGE, Math.round((L - propre(s).length * CAR * mul) / 2)) : MARGE;
+    cmd.push(`TEXT ${x},${y},"3",0,${mul},${mul},"${propre(s)}"`);
+    if (gras) cmd.push(`TEXT ${x + 1},${y},"3",0,${mul},${mul},"${propre(s)}"`); // gras : texte doublé d'un point
+    y += h;
+  };
+  const morceaux = (s, n) => { const res = []; let cur = "";
+    for (const mot of sansAccents(s).split(" ")) { if ((cur + " " + mot).trim().length > n && cur) { res.push(cur); cur = mot; } else cur = (cur + " " + mot).trim(); }
+    if (cur) res.push(cur); return res.flatMap((m) => m.match(new RegExp(`.{1,${n}}`, "g")) || [""]); };
+  const deux = (g, d, n) => { const dd = sansAccents(d).slice(0, n); const gg = sansAccents(g).slice(0, Math.max(1, n - dd.length - 1)); return gg + " ".repeat(Math.max(1, n - gg.length - dd.length)) + dd; };
+  for (const l of lignesTicket(t)) {
+    if (l.k === "titre") { const court = sansAccents(l.txt).length <= col / 2; for (const m of morceaux(l.txt, court ? col / 2 : col)) texte(m, { centre: true, mul: court ? 2 : 1, gras: true }); }
+    else if (l.k === "centre") for (const m of morceaux(l.txt, col)) texte(m, { centre: true, gras: l.gras });
+    else if (l.k === "sep") { if (y + 14 > H - MARGE) nouvellePage(); cmd.push(`BAR ${MARGE},${y + 6},${L - 2 * MARGE},2`); y += 14; }
+    else if (l.k === "texte") for (const m of morceaux(l.txt, col)) texte(m);
+    else if (l.k === "badge") texte(`** ${l.txt} **`, { centre: true, gras: true });
+    else if (l.k === "ligne") l.grand ? texte(deux(l.g, l.d, Math.floor(col / 2)), { mul: 2, gras: true }) : texte(deux(l.g, l.d, col), { gras: l.gras });
+  }
+  texte("Merci de votre visite !", { centre: true });
+  if (t.lien) for (const m of sansAccents(t.lien.replace(/^https?:\/\//, "")).match(new RegExp(`.{1,${col}}`, "g")) || []) texte(m, { centre: true });
+  nouvellePage();
+  const entete = ["SIZE 100 mm,150 mm", "GAP 3 mm,0 mm", "DIRECTION 1,0", "REFERENCE 0,0", "DENSITY 10", "SPEED 4", "SET TEAR ON"];
+  const FIN = String.fromCharCode(13, 10); // fin de ligne TSPL
+  const tout = pages.flatMap((p) => [...entete, "CLS", ...p, "PRINT 1,1"]).join(FIN) + FIN;
+  return new TextEncoder().encode(tout);
+}
+
+/** Imprime le ticket sur l'imprimante choisie (langage selon le format : étiquette TSPL ou rouleau ESC/POS). */
+export async function imprimerTicket(t) { const e = etat(); await envoyer(e.etiquette ? ticketTspl(t) : ticketEscPos(t, e.largeur)); }
 
 /** Petit ticket d'essai. */
 export async function imprimerEssai(nomBoutique = "Ma boutique") {
   const largeur = etat().largeur;
-  await envoyer(ticketEscPos({
+  const essai = (x) => (largeur === 100 ? ticketTspl(x) : ticketEscPos(x, largeur));
+  await envoyer(essai({
     date: new Date().toISOString(), boutique: { nom: nomBoutique }, numero_ticket: "ESSAI",
     lignes: [{ nom: "Article d'essai", quantite: 1, prix_unitaire: 1000, total: 1000 }], total: 1000, total_articles: 1,
     paiement: { mode: "Espèces", statut: "payee" },
-  }, largeur));
+  }));
 }
 
 /** Une imprimante a-t-elle été choisie sur cet appareil ? */

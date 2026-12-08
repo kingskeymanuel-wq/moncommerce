@@ -1782,12 +1782,15 @@ function ModalImprimante({ open, onClose }) {
         <div className="imprimante-etat"><span className={cx("todo-icon", e.type ? "tint-3" : "tint-1")}><Printer size={18} /></span>
           <div className="grow"><b>{e.type ? e.nom : "Aucune imprimante choisie"}</b><div className="subtle">{e.type ? (e.type === "ble" ? "Bluetooth" : "USB ou Bluetooth de l'ordinateur") + ` · papier ${e.largeur} mm` : "Les tickets s'impriment par la fenêtre d'impression du téléphone ou de l'ordinateur."}</div></div>
           {e.type && <Btn size="sm" onClick={() => { imprimante.oublier(); setE(imprimante.etat()); }}>Oublier</Btn>}</div>
-        <div className="form-grid">
+        <div className="imprimante-boutons">
           <Btn icon={Bluetooth} variant={e.bluetooth ? "primary" : undefined} disabled={!e.bluetooth} loading={busy === "ble"} onClick={() => action("ble", imprimante.connecterBluetooth, "Imprimante Bluetooth connectée")}>Connecter une imprimante Bluetooth</Btn>
-          <Btn icon={Printer} disabled={!e.serie} loading={busy === "serie"} onClick={() => action("serie", imprimante.connecterSerie, "Imprimante connectée")}>Imprimante USB (ordinateur)</Btn>
+          <Btn icon={Printer} disabled={!e.serie} loading={busy === "serie"} onClick={() => action("serie", imprimante.connecterSerie, "Imprimante connectée")}>Imprimante USB ou Bluetooth appairée (ordinateur)</Btn>
         </div>
         {erreur && <div className="banner banner-critical" role="alert"><Info size={16} /><div><b>Connexion impossible :</b> {erreur}</div></div>}
-        <Field label="Largeur du papier"><Select value={e.largeur} onChange={(x) => { imprimante.reglerLargeur(Number(x.target.value)); setE(imprimante.etat()); }}><option value={58}>58 mm (petite imprimante mobile)</option><option value={80}>80 mm (imprimante de caisse)</option></Select></Field>
+        <Field label="Largeur du papier"><Select value={e.largeur} onChange={(x) => { imprimante.reglerLargeur(Number(x.target.value)); setE(imprimante.etat()); }}><option value={58}>Ticket 58 mm (petite imprimante mobile)</option><option value={80}>Ticket 80 mm (imprimante de caisse)</option><option value={100}>Étiquette 100 × 150 mm (imprimante d'étiquettes : MUNBYN, Xprinter XP-420B…)</option></Select></Field>
+        {e.etiquette && <div className="banner banner-info"><Info size={16} /><div><b>Imprimante d'étiquettes (MUNBYN…)</b><br />
+          <b>Sur ordinateur (le plus simple)</b> : installez le pilote de l'imprimante (site munbyn.com › Support › Drivers), branchez-la en USB, puis ne connectez rien ici : le bouton <b>Imprimer</b> du ticket ouvre la fenêtre d'impression au format étiquette 100 × 150 mm ; choisissez la MUNBYN et imprimez.<br />
+          <b>Sur téléphone Android (Chrome)</b> : allumez l'imprimante, touchez <b>Connecter une imprimante Bluetooth</b> et choisissez-la, puis <b>Imprimer un essai</b>.</div></div>}
         <ol className="subtle imprimante-aide">
           <li>Allumez l'imprimante et activez le Bluetooth du téléphone (et la localisation sur Android).</li>
           <li>Touchez <b>Connecter une imprimante Bluetooth</b>, choisissez-la dans la liste, puis <b>Imprimer un essai</b>.</li>
@@ -1808,11 +1811,19 @@ function ActionsTicket({ t, cmd, compact }) {
   const [reglageImp, setReglageImp] = useState(false);
   const [impression, setImpression] = useState(false);
   /* Imprimante choisie : le ticket part directement ; sinon (ou en cas d'échec) fenêtre d'impression du système */
+  /* Fenêtre d'impression du système ; au format étiquette 100 × 150 mm si l'imprimante est une imprimante d'étiquettes */
+  const imprimerSysteme = () => {
+    const etiquette = imprimante.formatEtiquette();
+    let s = null;
+    if (etiquette) { s = document.createElement("style"); s.textContent = "@media print { @page { size: 100mm 150mm; margin: 4mm; } .print-zone { width: 92mm !important; } .print-zone .receipt { font-size: 13px !important; } }"; document.head.appendChild(s); }
+    window.print();
+    if (s) setTimeout(() => s.remove(), 1000);
+  };
   const imprimer = async () => {
-    if (!imprimante.choisie()) { window.print(); marquer("imprime"); return; }
+    if (!imprimante.choisie()) { imprimerSysteme(); marquer("imprime"); return; }
     setImpression(true);
     try { await imprimante.imprimerTicket(t); marquer("imprime"); toast({ title: "Ticket envoyé à l'imprimante" }); }
-    catch (x) { toast({ title: "Impression directe impossible", desc: x.message + " — fenêtre d'impression ouverte à la place.", tone: "critical" }); window.print(); marquer("imprime"); }
+    catch (x) { toast({ title: "Impression directe impossible", desc: x.message + " — fenêtre d'impression ouverte à la place.", tone: "critical" }); imprimerSysteme(); marquer("imprime"); }
     finally { setImpression(false); }
   };
   /* Journalise l'action ; « serveur » = le serveur ne l'a pas déjà enregistrée lui-même */
